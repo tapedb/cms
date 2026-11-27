@@ -54,7 +54,7 @@ export function withStudio(handler: Handler, options: StudioOptions): Handler {
           return new Response(page(path), {
             headers: {
               "content-type": "text/html; charset=utf-8",
-              "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss:",
+              "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' ws: wss:",
             },
           });
         }

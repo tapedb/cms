@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dataset, doc, person, refused, startDev } from "./harness.mjs";
+import { draftId } from "../src/content.ts";
 
 startDev();
 
@@ -17,7 +18,7 @@ async function setup() {
   return { ws, ed, reader, authorId, postId };
 }
 
-const draftOf = (db, id) => db.postDraft.findUnique({ where: { id } });
+const draftOf = (db, id) => db.postDraft.findUnique({ where: { id: draftId(id) } });
 
 test("readers see nothing until publish, then the whole document; the draft is gone", async () => {
   const { ed, reader, postId } = await setup();
@@ -59,13 +60,13 @@ test("two editors publishing from the same revision: exactly one lands", async (
   const a = person(ws, "alex", "editor");
   const b = person(ws, "bea", "editor");
   await a.cms.draft("post", postId);
-  await a.postDraft.update({ where: { id: postId }, data: { title: "Launch, edited by Alex" } });
+  await a.postDraft.update({ where: { id: draftId(postId) }, data: { title: "Launch, edited by Alex" } });
   const draftA = await draftOf(a, postId);
   const draftB = { ...draftA, title: "Launch, edited by Bea" };
 
   const results = await Promise.allSettled([
-    a.cms.publish("post", draftA.id, 1, draftA),
-    b.cms.publish("post", draftB.id, 1, draftB),
+    a.cms.publish("post", draftA.documentId, 1, draftA),
+    b.cms.publish("post", draftB.documentId, 1, draftB),
   ]);
   assert.equal(results.filter((r) => r.status === "fulfilled").length, 1, JSON.stringify(results.map((r) => r.status)));
   const post = await ed.post.findUnique({ where: { id: postId } });
@@ -84,12 +85,12 @@ test("a publish based on an older revision is refused, and leaves the draft and 
   // Meanwhile Alex publishes a new revision (rev 2).
   const alex = person(ws, "alex", "editor");
   await alex.cms.draft("post", postId);
-  await alex.postDraft.update({ where: { id: postId }, data: { summary: "Alex's summary" } });
+  await alex.postDraft.update({ where: { id: draftId(postId) }, data: { summary: "Alex's summary" } });
   await alex.cms.publish("post", postId, 1);
 
   // Bea opens a draft and publishes against the rev she saw: refused by the revision check.
   await bea.cms.draft("post", postId);
-  await bea.postDraft.update({ where: { id: postId }, data: { title: "Bea's title" } });
+  await bea.postDraft.update({ where: { id: draftId(postId) }, data: { title: "Bea's title" } });
   const stale = await refused(bea.cms.publish("post", postId, seenByBea));
   assert.equal(stale.code, "permission_denied");
 
@@ -110,7 +111,7 @@ test("a publish based on an older revision is refused, and leaves the draft and 
 test("an invalid publish rolls back whole: the draft stays and the document does not move", async () => {
   const { ed, reader, postId } = await setup();
   await ed.cms.lock("post", postId, "body");
-  await ed.postDraft.update({ where: { id: postId }, data: { body: null } });
+  await ed.postDraft.update({ where: { id: draftId(postId) }, data: { body: null } });
   await refused(ed.cms.publish("post", postId, 0));
   assert.ok(await draftOf(ed, postId), "the draft was not deleted");
   const post = await ed.post.findUnique({ where: { id: postId } });
@@ -144,4 +145,20 @@ test("discarding a draft leaves the published document as it was", async () => {
   await ed.cms.draft("post", postId);
   await refused(reader.cms.discard("post", postId));
   assert.ok(await draftOf(ed, postId));
+});
+
+test("a client's own draft edits do not show in its live view of the published document", async () => {
+  const { ed, postId } = await setup();
+  await ed.cms.publish("post", postId, 0);
+  await ed.cms.draft("post", postId);
+  let live;
+  const stop = ed.post.findUnique({ where: { id: postId } }).subscribe(({ data, isLoading }) => {
+    if (!isLoading) live = data;
+  });
+  await new Promise((r) => setTimeout(r, 500));
+  await ed.cms.edit("post", postId, { title: "Draft title" });
+  await new Promise((r) => setTimeout(r, 1000));
+  stop();
+  assert.equal(live.title, "Launch");
+  assert.equal((await draftOf(ed, postId)).title, "Draft title");
 });

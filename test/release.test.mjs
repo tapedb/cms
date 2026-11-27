@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEPLOYED, dataset, doc, person, refused, startDev } from "./harness.mjs";
+import { draftId } from "../src/content.ts";
 
 startDev();
 
@@ -66,7 +67,7 @@ test("one document changed after the release was read refuses the whole release"
   db.author.findMany = async (args) => {
     const docs = await realFindMany(args);
     await ed.cms.draft("author", bo);
-    await ed.authorDraft.update({ where: { id: bo }, data: { name: "Bo (hotfix)" } });
+    await ed.authorDraft.update({ where: { id: draftId(bo) }, data: { name: "Bo (hotfix)" } });
     await ed.cms.publish("author", bo, 1);
     return docs;
   };

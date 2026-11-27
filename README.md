@@ -33,7 +33,7 @@ Each content type compiles to four models:
 | Model | Holds |
 | --- | --- |
 | `post` | the published values, `rev`, `publishedAt` |
-| `postDraft` | the working copy, one per document |
+| `postDraft` | the working copy, one per document (id `draftId(postId)`) |
 | `postRevision` | an immutable snapshot per publish and unpublish |
 | `postVersion` | the document's values inside a release |
 
@@ -93,7 +93,7 @@ import { withDelivery, withStudio } from "@tapedb/cms/worker";
 export default withStudio(withDelivery(tapedb.worker, delivery), { types: content.types });
 ```
 
-At `/cms?workspace=<id>`: document lists per content type, forms generated from the fields, rich text with locks (another editor sees who is editing a field, and their saved changes appear as they land), autosave, publish, discard, unpublish, and the revision history with restore. What each person can do follows the role rules above.
+At `/cms?workspace=<id>`: document lists per content type, forms generated from the fields, rich text with locks (another editor sees who is editing a field, and their saved changes appear as they land), autosave, publish, discard, unpublish, and the revision history with restore. A field whose draft differs from the published revision is marked in the margin. What each person can do follows the role rules above. Light and dark follow the system setting.
 
 Sign-in: pass `tokenPath`, a route of your app that answers `GET ?workspace=<id>` with `{ token, sub, role }` for the signed-in user. Without it, the studio asks for a name and role and signs in through TapeDB's development claim route, which answers only outside production.
 

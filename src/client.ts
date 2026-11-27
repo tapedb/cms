@@ -9,7 +9,7 @@
  *   await cms.publish("post", id, 0);
  */
 import { id as newId } from "@tapedb/tapedb";
-import { column, type Content, LOCK_MS } from "./content.ts";
+import { column, type Content, draftId, LOCK_MS } from "./content.ts";
 
 // Clients are typed from the app's own schema; the CMS addresses models by name.
 type Db = any;
@@ -45,41 +45,41 @@ export function createCms(db: Db, content: Content, options: CmsOptions) {
       const docId = newId();
       await db.$transaction([
         db[type].create({ data: { id: docId, rev: 0 } }),
-        draftModel(type).create({ data: { id: docId, documentId: docId, ...values } }),
+        draftModel(type).create({ data: { id: draftId(docId), documentId: docId, draftOf: docId, ...values } }),
       ]);
       return docId;
     },
 
     /** The document's draft; opened from the published values when there is none. */
     async draft(type: string, docId: string): Promise<Row> {
-      const existing = await draftModel(type).findUnique({ where: { id: docId } });
+      const existing = await draftModel(type).findUnique({ where: { id: draftId(docId) } });
       if (existing) return existing;
       const doc = await db[type].findUnique({ where: { id: docId } });
       if (!doc) throw new Error(`no ${type} ${docId}`);
-      await draftModel(type).create({ data: { id: docId, documentId: docId, ...pick(type, doc) } });
-      return draftModel(type).findUnique({ where: { id: docId } });
+      await draftModel(type).create({ data: { id: draftId(docId), documentId: docId, draftOf: docId, ...pick(type, doc) } });
+      return draftModel(type).findUnique({ where: { id: draftId(docId) } });
     },
 
     /** Writes draft fields. A rich-text field needs its lock (`lock`), or the write is refused. */
     edit(type: string, docId: string, values: Row) {
-      return draftModel(type).update({ where: { id: docId }, data: values });
+      return draftModel(type).update({ where: { id: draftId(docId) }, data: values });
     },
 
     /** Discards the draft; the published document is untouched. */
     discard(type: string, docId: string) {
-      return draftModel(type).delete({ where: { id: docId } });
+      return draftModel(type).delete({ where: { id: draftId(docId) } });
     },
 
     /** Takes the lock on a rich-text field for LOCK_MS. Refused while someone else holds it. */
     lock(type: string, docId: string, field: string, now = Date.now()) {
       return draftModel(type).update({
-        where: { id: docId },
+        where: { id: draftId(docId) },
         data: { [`${field}LockedBy`]: options.sub, [`${field}LockedUntil`]: now + LOCK_MS },
       });
     },
 
     unlock(type: string, docId: string, field: string) {
-      return draftModel(type).update({ where: { id: docId }, data: { [`${field}LockedBy`]: null, [`${field}LockedUntil`]: null } });
+      return draftModel(type).update({ where: { id: draftId(docId) }, data: { [`${field}LockedBy`]: null, [`${field}LockedUntil`]: null } });
     },
 
     /**
@@ -88,9 +88,9 @@ export function createCms(db: Db, content: Content, options: CmsOptions) {
      * when the document moved past `baseRev` or when the result is invalid.
      */
     async publish(type: string, docId: string, baseRev: number, draft?: Row, at = Date.now()) {
-      const values = draft ?? (await draftModel(type).findUnique({ where: { id: docId } }));
+      const values = draft ?? (await draftModel(type).findUnique({ where: { id: draftId(docId) } }));
       if (!values) throw new Error(`no draft for ${type} ${docId}`);
-      return db.$transaction([...publishWrites(type, docId, pick(type, values), baseRev, at), draftModel(type).delete({ where: { id: docId } })]);
+      return db.$transaction([...publishWrites(type, docId, pick(type, values), baseRev, at), draftModel(type).delete({ where: { id: draftId(docId) } })]);
     },
 
     /** Takes the document off the published read path; it stays for contributors. Recorded as a revision. */
@@ -111,10 +111,10 @@ export function createCms(db: Db, content: Content, options: CmsOptions) {
     async restore(type: string, docId: string, rev: number) {
       const [revision] = await db[`${type}Revision`].findMany({ where: { documentId: docId, rev } });
       if (!revision) throw new Error(`no revision ${rev} of ${type} ${docId}`);
-      const existing = await draftModel(type).findUnique({ where: { id: docId } });
+      const existing = await draftModel(type).findUnique({ where: { id: draftId(docId) } });
       return db.$transaction([
-        ...(existing ? [draftModel(type).delete({ where: { id: docId } })] : []),
-        draftModel(type).create({ data: { id: docId, documentId: docId, ...revision.values } }),
+        ...(existing ? [draftModel(type).delete({ where: { id: draftId(docId) } })] : []),
+        draftModel(type).create({ data: { id: draftId(docId), documentId: docId, draftOf: docId, ...revision.values } }),
       ]);
     },
 

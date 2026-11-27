@@ -4,14 +4,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dataset, doc, person, refused, startDev } from "./harness.mjs";
+import { draftId } from "../src/content.ts";
 
 startDev();
 
-const draftOf = (db, id) => db.authorDraft.findUnique({ where: { id } });
+const draftOf = (db, id) => db.authorDraft.findUnique({ where: { id: draftId(id) } });
 
 async function publishName(db, id, name, baseRev) {
   await db.cms.draft("author", id);
-  await db.authorDraft.update({ where: { id }, data: { name } });
+  await db.authorDraft.update({ where: { id: draftId(id) }, data: { name } });
   await db.cms.publish("author", id, baseRev);
 }
 
@@ -66,7 +67,7 @@ test("restoring an earlier revision puts its values in the draft; publishing mak
   await publishName(ed, id, "Changed", 1);
   // Someone has a draft open as well: restoring replaces it.
   await ed.cms.draft("author", id);
-  await ed.authorDraft.update({ where: { id }, data: { name: "Work in progress" } });
+  await ed.authorDraft.update({ where: { id: draftId(id) }, data: { name: "Work in progress" } });
 
   await ed.cms.restore("author", id, 1);
   const draft = await draftOf(ed, id);
@@ -75,7 +76,7 @@ test("restoring an earlier revision puts its values in the draft; publishing mak
   // The published document is untouched until the restore is published.
   assert.equal((await ed.author.findUnique({ where: { id } })).name, "Changed");
 
-  await ed.cms.publish("author", draft.id, 2, draft);
+  await ed.cms.publish("author", draft.documentId, 2, draft);
   const after = await ed.author.findUnique({ where: { id } });
   assert.equal(after.rev, 3);
   assert.equal(after.name, "Original");

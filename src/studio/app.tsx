@@ -4,10 +4,11 @@
  * unpublish and revisions. Everything is live: other editors' saves, locks and
  * publishes show up as they happen.
  */
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import { AlertCircle, Bold, Heading2, History as HistoryIcon, Italic, List, Lock, Plus, X } from "lucide-react";
 import StarterKit from "@tiptap/starter-kit";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { column, type ContentTypes, type FieldDef, LOCK_MS, validate } from "../content.ts";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { column, type ContentTypes, draftId, type FieldDef, LOCK_MS, validate } from "../content.ts";
 import type { Cms } from "../client.ts";
 
 type Row = Record<string, any>;
@@ -19,6 +20,7 @@ export interface StudioProps {
   types: ContentTypes;
   sub: string;
   role: number;
+  onSignOut?: () => void;
 }
 
 const EDITOR = 3;
@@ -62,11 +64,39 @@ const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ
 
 function errorText(error: unknown) {
   const e = error as { code?: string; message?: string };
-  if (e?.code === "permission_denied") return "Refused: this change breaks a rule (validation, revision or role).";
-  return e?.message ?? String(error);
+  if (e?.code === "permission_denied") return "Refused by the content rules: the document changed since you opened it, a field is invalid, or your role cannot do this";
+  return (e?.message ?? String(error)).replace(/\.$/, "");
 }
 
-export function Studio({ db, cms, types, sub, role }: StudioProps) {
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** validate() problems ("title: longer than 120") as sentences for people. */
+function humanize(problem: string) {
+  const [field, what] = problem.split(": ");
+  const name = capital(field);
+  if (what === "required") return `${name} is required`;
+  if (what === "not a slug") return `${name}: lowercase letters, digits and hyphens only`;
+  if (what.startsWith("longer than ")) return `${name} is longer than ${what.slice(12)} characters`;
+  if (what.startsWith("below ") || what.startsWith("above ")) return `${name} is ${what}`;
+  return `${name}: ${what}`;
+}
+
+function Status({ doc, draft, long }: { doc: Row; draft: Row | null | undefined; long?: boolean }) {
+  const published = doc.publishedAt != null;
+  const kind = published ? (draft ? "changes" : "published") : "draft";
+  const words = long
+    ? { published: "Published", changes: "Published, with unpublished changes", draft: "Draft, not published" }[kind]
+    : { published: null, changes: null, draft: "Draft" }[kind];
+  return (
+    <span className="state">
+      <span className={`dot ${kind}`} />
+      {words}
+      {published && <span className="rev">r{doc.rev}</span>}
+    </span>
+  );
+}
+
+export function Studio({ db, cms, types, sub, role, onSignOut }: StudioProps) {
   const typeNames = Object.keys(types);
   const [route, setRoute] = useState(() => readRoute(typeNames));
   useEffect(() => {
@@ -86,14 +116,26 @@ export function Studio({ db, cms, types, sub, role }: StudioProps) {
   return (
     <div className="studio">
       <nav className="types">
-        <div className="brand">Content</div>
+        <div className="brand">
+          <b>tapedb</b>
+          <span>cms</span>
+        </div>
+        <div className="nav-label">Content types</div>
         {typeNames.map((t) => (
           <button key={t} className={t === route.type ? "type active" : "type"} onClick={() => go(t)}>
-            {t}
+            {capital(t)}
           </button>
         ))}
         <div className="who">
-          {sub} · {roleName(role)}
+          <div>
+            <div className="who-name">{sub}</div>
+            <div className="who-role">{roleName(role)}</div>
+          </div>
+          {onSignOut && (
+            <button className="quiet" onClick={onSignOut}>
+              Switch
+            </button>
+          )}
         </div>
       </nav>
       <DocumentList db={db} cms={cms} types={types} type={route.type} selected={route.id} onOpen={(id) => go(route.type, id)} canCreate={role >= 2} />
@@ -101,7 +143,7 @@ export function Studio({ db, cms, types, sub, role }: StudioProps) {
         {route.id ? (
           <DocumentEditor key={`${route.type}:${route.id}`} db={db} cms={cms} types={types} type={route.type} id={route.id} sub={sub} role={role} />
         ) : (
-          <div className="empty">Select a document, or create one.</div>
+          <div className="empty">No document open</div>
         )}
       </main>
     </div>
@@ -115,7 +157,7 @@ function readRoute(typeNames: string[]) {
 }
 
 function roleName(level: number) {
-  return ({ 1: "reader", 2: "contributor", 3: "editor", 4: "moderator", 5: "admin", 6: "owner" } as Record<number, string>)[level] ?? `role ${level}`;
+  return ({ 1: "Reader", 2: "Contributor", 3: "Editor", 4: "Moderator", 5: "Admin", 6: "Owner" } as Record<number, string>)[level] ?? `role ${level}`;
 }
 
 function DocumentList(props: { db: Db; cms: Cms; types: ContentTypes; type: string; selected?: string; onOpen: (id: string) => void; canCreate: boolean }) {
@@ -124,7 +166,7 @@ function DocumentList(props: { db: Db; cms: Cms; types: ContentTypes; type: stri
   const docs = useLiveQuery<Row[]>(() => db[type].findMany({ orderBy: { updatedAt: "desc" } }), `docs:${type}`);
   const drafts = useLiveQuery<Row[]>(() => db[`${type}Draft`].findMany({}), `drafts:${type}`, []);
   const [error, setError] = useState<string>();
-  const draftById = useMemo(() => new Map((drafts ?? []).map((d) => [d.id, d])), [drafts]);
+  const draftById = useMemo(() => new Map((drafts ?? []).map((d) => [d.documentId, d])), [drafts]);
 
   const create = async () => {
     setError(undefined);
@@ -138,26 +180,30 @@ function DocumentList(props: { db: Db; cms: Cms; types: ContentTypes; type: stri
   return (
     <section className="list">
       <header>
-        <h2>{type}</h2>
-        {canCreate && <button className="primary" onClick={create}>New</button>}
+        <h2>{capital(type)}</h2>
+        {canCreate && (
+          <button onClick={create}>
+            <span className="state">
+              <Plus size={16} strokeWidth={1.5} />
+              New {type}
+            </span>
+          </button>
+        )}
       </header>
-      {error && <div className="error">{error}</div>}
+      {error && <div className="notice error">{error}</div>}
       {docs === undefined ? (
-        <div className="muted">Loading…</div>
+        <div className="list-note">Loading</div>
       ) : docs.length === 0 ? (
-        <div className="muted">No documents yet.</div>
+        <div className="list-note">No {type} documents yet</div>
       ) : (
         <ul>
           {docs.map((doc) => {
             const draft = draftById.get(doc.id);
-            const published = doc.publishedAt != null;
+            const label = labelOf(fields, draft ?? doc, "");
             return (
               <li key={doc.id} className={doc.id === selected ? "selected" : ""} onClick={() => onOpen(doc.id)}>
-                <span className="label">{labelOf(fields, draft ?? doc, "Untitled")}</span>
-                <span className="badges">
-                  {published && <span className="badge published">Published</span>}
-                  {draft && <span className="badge draft">{published ? "Changes" : "Draft"}</span>}
-                </span>
+                <span className={label ? "label" : "label untitled"}>{label || "Untitled"}</span>
+                <Status doc={doc} draft={draft} />
               </li>
             );
           })}
@@ -171,7 +217,7 @@ function DocumentEditor(props: { db: Db; cms: Cms; types: ContentTypes; type: st
   const { db, cms, types, type, id, sub, role } = props;
   const fields = types[type];
   const doc = useLiveQuery<Row | null>(() => db[type].findUnique({ where: { id } }), `doc:${type}:${id}`, null);
-  const draft = useLiveQuery<Row | null>(role >= 2 ? () => db[`${type}Draft`].findUnique({ where: { id } }) : null, `draft:${type}:${id}`, null);
+  const draft = useLiveQuery<Row | null>(role >= 2 ? () => db[`${type}Draft`].findUnique({ where: { id: draftId(id) } }) : null, `draft:${type}:${id}`, null);
   const [status, setStatus] = useState<string>();
   const [error, setError] = useState<string>();
   const [showRevisions, setShowRevisions] = useState(false);
@@ -188,43 +234,55 @@ function DocumentEditor(props: { db: Db; cms: Cms; types: ContentTypes; type: st
     }
   };
 
-  if (doc === undefined || draft === undefined) return <div className="muted pad">Loading…</div>;
-  if (doc === null) return <div className="muted pad">This document does not exist.</div>;
+  if (doc === undefined || draft === undefined) return <div className="empty">Loading</div>;
+  if (doc === null) return <div className="empty">Document not found</div>;
 
   const published = doc.publishedAt != null;
   const problems = draft ? validate(fields, draft, true) : [];
   const canPublish = role >= EDITOR;
 
+  const title = labelOf(fields, draft ?? doc, "");
   return (
     <div className="document">
       <header className="doc-header">
         <div>
-          <h1>{labelOf(fields, draft ?? doc, "Untitled")}</h1>
-          <div className="muted">
-            {published ? `Published, revision ${doc.rev}` : "Not published"}
-            {draft ? (published ? " · unpublished changes" : " · draft") : ""}
-            {status ? ` · ${status}` : ""}
-          </div>
+          <h1 className={title ? "doc-title" : "doc-title untitled"}>{title || "Untitled"}</h1>
+          <Status doc={doc} draft={draft} long />
+          {status && <span className="rev"> · {status}</span>}
         </div>
         <div className="actions">
+          {role >= 2 && (
+            <button className="quiet" onClick={() => setShowRevisions((v) => !v)} aria-pressed={showRevisions}>
+              <span className="state">
+                <HistoryIcon size={16} strokeWidth={1.5} />
+                History
+              </span>
+            </button>
+          )}
+          {published && canPublish && (
+            <button className="quiet" onClick={() => run("Unpublishing", () => cms.unpublish(type, id, doc.rev))}>
+              Unpublish
+            </button>
+          )}
+          {draft && published && <button onClick={() => run("Discarding", () => cms.discard(type, id))}>Discard changes</button>}
+          {!draft && role >= 2 && <button onClick={() => run("Opening a draft", () => cms.draft(type, id))}>Edit</button>}
           {draft && canPublish && (
-            <button className="primary" disabled={problems.length > 0} title={problems.join("\n")} onClick={() => run("Publishing…", () => cms.publish(type, id, doc.rev))}>
+            <button className="primary" disabled={problems.length > 0} onClick={() => run("Publishing", () => cms.publish(type, id, doc.rev))}>
               Publish
             </button>
           )}
-          {!draft && role >= 2 && <button onClick={() => run("Opening draft…", () => cms.draft(type, id))}>Edit</button>}
-          {draft && published && <button onClick={() => run("Discarding…", () => cms.discard(type, id))}>Discard changes</button>}
-          {published && canPublish && <button onClick={() => run("Unpublishing…", () => cms.unpublish(type, id, doc.rev))}>Unpublish</button>}
-          {role >= 2 && <button onClick={() => setShowRevisions((v) => !v)}>{showRevisions ? "Hide history" : "History"}</button>}
         </div>
       </header>
-      {error && <div className="error">{error}</div>}
-      {draft && problems.length > 0 && canPublish && (
-        <div className="problems">
-          To publish: {problems.join("; ")}
+      {error && (
+        <div className="notice error">
+          <AlertCircle size={16} strokeWidth={1.5} />
+          {error}
         </div>
       )}
-      {showRevisions && <Revisions db={db} cms={cms} type={type} id={id} canRestore={role >= 2} onError={setError} />}
+      {draft && problems.length > 0 && canPublish && (
+        <div className="notice todo">Before publishing: {problems.map(humanize).join(", ")}</div>
+      )}
+      {showRevisions && <Revisions db={db} cms={cms} type={type} id={id} canRestore={role >= 2} onError={setError} onClose={() => setShowRevisions(false)} />}
       <div className="fields">
         {Object.entries(fields).map(([name, def]) => (
           <FieldEditor
@@ -239,6 +297,7 @@ function DocumentEditor(props: { db: Db; cms: Cms; types: ContentTypes; type: st
             row={draft ?? doc}
             editable={!!draft}
             allValues={draft ?? doc}
+            changed={Boolean(draft && published && JSON.stringify(draft[column(name, def)] ?? null) !== JSON.stringify(doc[column(name, def)] ?? null))}
             sub={sub}
             onError={setError}
           />
@@ -248,25 +307,47 @@ function DocumentEditor(props: { db: Db; cms: Cms; types: ContentTypes; type: st
   );
 }
 
-function Revisions(props: { db: Db; cms: Cms; type: string; id: string; canRestore: boolean; onError: (e: string) => void }) {
-  const { db, cms, type, id, canRestore, onError } = props;
+function Revisions(props: { db: Db; cms: Cms; type: string; id: string; canRestore: boolean; onError: (e: string) => void; onClose: () => void }) {
+  const { db, cms, type, id, canRestore, onError, onClose } = props;
   const revisions = useLiveQuery<Row[]>(() => db[`${type}Revision`].findMany({ where: { documentId: id }, orderBy: { rev: "desc" } }), `rev:${type}:${id}`, []);
-  if (!revisions) return <div className="muted">Loading history…</div>;
-  if (revisions.length === 0) return <div className="revisions muted">No revisions yet: one is written with every publish.</div>;
   return (
-    <ol className="revisions">
-      {revisions.map((r) => (
-        <li key={r.id}>
-          <span>
-            Revision {r.rev} · {r.publishedAt == null ? "unpublished" : "published"} by {r.by} · {new Date(r.createdAt ?? r.publishedAt ?? 0).toLocaleString()}
-          </span>
-          {canRestore && (
-            <button onClick={() => cms.restore(type, id, r.rev).catch((e: unknown) => onError(errorText(e)))}>Restore into draft</button>
-          )}
-        </li>
-      ))}
-    </ol>
+    <section className="history">
+      <header>
+        History
+        <button className="quiet" aria-label="Close history" onClick={onClose}>
+          <X size={16} strokeWidth={1.5} />
+        </button>
+      </header>
+      {!revisions ? (
+        <div className="note">Loading</div>
+      ) : revisions.length === 0 ? (
+        <div className="note">Each publish and unpublish adds a revision here</div>
+      ) : (
+        <ol>
+          {revisions.map((r) => (
+            <li key={r.id}>
+              <span className="rev">r{r.rev}</span>
+              <span className="state">
+                <span className={r.publishedAt == null ? "dot" : "dot published"} />
+                {r.publishedAt == null ? "Unpublished" : "Published"} by {r.by}
+              </span>
+              <span className="rev">{formatTime(r.publishedAt ?? r.createdAt)}</span>
+              {canRestore && (
+                <button className="quiet" onClick={() => cms.restore(type, id, r.rev).catch((e: unknown) => onError(errorText(e)))}>
+                  Restore
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
+}
+
+function formatTime(ms: number | undefined) {
+  if (!ms) return "";
+  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
 }
 
 interface FieldProps {
@@ -280,16 +361,18 @@ interface FieldProps {
   row: Row;
   allValues: Row;
   editable: boolean;
+  changed: boolean;
   sub: string;
   onError: (e: string) => void;
 }
 
 function FieldEditor(props: FieldProps) {
-  const { def, name } = props;
+  const { def, name, changed } = props;
   const label = (
     <label className="field-label">
-      {name}
-      {def.required && <span className="req">required</span>}
+      <span className="name">{name}</span>
+      {def.required && <span className="req">Required</span>}
+      {changed && <span className="mark" title="Differs from the published revision">changed</span>}
     </label>
   );
   let input;
@@ -297,11 +380,12 @@ function FieldEditor(props: FieldProps) {
   else if (def.kind === "reference") input = <ReferenceField {...props} />;
   else input = <ScalarField {...props} />;
   const problems = validate({ [name]: def }, props.row, false);
+  const shown = problems.filter((p) => !p.endsWith(": required"));
   return (
-    <div className="field">
+    <div className={changed ? "field changed" : "field"}>
       {label}
       {input}
-      {props.editable && problems.length > 0 && <div className="field-problem">{problems.join("; ")}</div>}
+      {props.editable && shown.length > 0 && <div className="field-problem">{shown.map(humanize).join(", ")}</div>}
     </div>
   );
 }
@@ -364,14 +448,14 @@ function ReferenceField(props: FieldProps) {
   const [value, change] = useAutosave(props, col);
   const targets = useLiveQuery<Row[]>(() => db[def.to].findMany({ orderBy: { updatedAt: "desc" } }), `ref:${def.to}`);
   const targetDrafts = useLiveQuery<Row[]>(() => db[`${def.to}Draft`].findMany({}), `refdrafts:${def.to}`, []);
-  const draftById = new Map((targetDrafts ?? []).map((d) => [d.id, d]));
+  const draftById = new Map((targetDrafts ?? []).map((d) => [d.documentId, d]));
   return (
     <select disabled={!editable} value={value ?? ""} onChange={(e) => change(e.target.value || null)}>
-      <option value="">—</option>
+      <option value="">None</option>
       {(targets ?? []).map((t) => (
         <option key={t.id} value={t.id}>
           {labelOf(types[def.to], draftById.get(t.id) ?? t, t.id)}
-          {t.publishedAt == null ? " (unpublished)" : ""}
+          {t.publishedAt == null ? ", not published" : ""}
         </option>
       ))}
     </select>
@@ -457,15 +541,35 @@ function RichTextField(props: FieldProps) {
     [],
   );
 
+  const marks = useEditorState({
+    editor,
+    selector: ({ editor }) => ({
+      bold: editor?.isActive("bold") ?? false,
+      italic: editor?.isActive("italic") ?? false,
+      heading: editor?.isActive("heading", { level: 2 }) ?? false,
+      list: editor?.isActive("bulletList") ?? false,
+    }),
+  });
+  const tool = (key: keyof NonNullable<typeof marks>, label: string, icon: React.ReactNode, run: () => void) => (
+    <button className={marks?.[key] ? "on" : ""} aria-label={label} aria-pressed={marks?.[key] ?? false} title={label} onMouseDown={(e) => e.preventDefault()} onClick={run}>
+      {icon}
+    </button>
+  );
+  const writable = editable && !heldByOther;
   return (
-    <div className={heldByOther ? "richtext locked" : "richtext"}>
-      {heldByOther && <div className="lock-note">{lockedBy} is editing this field</div>}
-      {editor && editable && !heldByOther && (
+    <div className={writable ? "richtext" : "richtext readonly"}>
+      {heldByOther && (
+        <div className="lock-note">
+          <Lock size={16} strokeWidth={1.5} />
+          {capital(lockedBy!)} is editing this field
+        </div>
+      )}
+      {editor && writable && (
         <div className="toolbar">
-          <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()}>B</button>
-          <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleItalic().run()}>I</button>
-          <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>H2</button>
-          <button onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleBulletList().run()}>• List</button>
+          {tool("bold", "Bold", <Bold size={16} strokeWidth={1.5} />, () => editor.chain().focus().toggleBold().run())}
+          {tool("italic", "Italic", <Italic size={16} strokeWidth={1.5} />, () => editor.chain().focus().toggleItalic().run())}
+          {tool("heading", "Heading", <Heading2 size={16} strokeWidth={1.5} />, () => editor.chain().focus().toggleHeading({ level: 2 }).run())}
+          {tool("list", "Bulleted list", <List size={16} strokeWidth={1.5} />, () => editor.chain().focus().toggleBulletList().run())}
         </div>
       )}
       <EditorContent editor={editor} />

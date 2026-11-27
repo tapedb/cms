@@ -78,7 +78,7 @@ function Boot({ config }: { config: Config }) {
       .then((body) => setSession({ sub: body.sub, role: body.role }))
       .catch((e) => setFailed(String(e?.message ?? e)));
   }, []);
-  if (config.tokenPath && !session) return <div className="signin">{failed ?? "Signing in…"}</div>;
+  if (config.tokenPath && !session) return <div className="signin">{failed ?? "Signing in"}</div>;
   if (!session) return <DevSignIn onSignIn={(s) => { localStorage.setItem("cms:dev-session", JSON.stringify(s)); setSession(s); }} />;
   return <Connected config={config} session={session} onSignOut={() => { localStorage.removeItem("cms:dev-session"); setSession(null); }} />;
 }
@@ -105,16 +105,7 @@ function Connected({ config, session, onSignOut }: { config: Config; session: { 
     return { db, workspace, who };
   });
   const cms = createCms(state.db, { types: config.types, models: {} }, { sub: state.who.sub });
-  return (
-    <>
-      <Studio db={state.db} cms={cms} types={config.types} sub={state.who.sub} role={state.who.role} />
-      {!config.tokenPath && (
-        <button className="signout" onClick={onSignOut}>
-          Switch user
-        </button>
-      )}
-    </>
-  );
+  return <Studio db={state.db} cms={cms} types={config.types} sub={state.who.sub} role={state.who.role} onSignOut={config.tokenPath ? undefined : onSignOut} />;
 }
 
 function DevSignIn({ onSignIn }: { onSignIn: (s: { sub: string; role: number }) => void }) {
@@ -128,7 +119,8 @@ function DevSignIn({ onSignIn }: { onSignIn: (s: { sub: string; role: number }) 
         if (name.trim()) onSignIn({ sub: name.trim(), role });
       }}
     >
-      <h1>Sign in (development)</h1>
+      <h1>Sign in</h1>
+      <p>Development sign-in: pick a name and a role</p>
       <label>
         Name
         <input autoFocus value={name} onChange={(e) => setName(e.target.value)} />
@@ -142,7 +134,7 @@ function DevSignIn({ onSignIn }: { onSignIn: (s: { sub: string; role: number }) 
           <option value={WORKSPACE_ROLE_LEVELS.ADMIN}>Admin</option>
         </select>
       </label>
-      <button className="primary" type="submit">Open studio</button>
+      <button className="primary" type="submit">Sign in</button>
     </form>
   );
 }

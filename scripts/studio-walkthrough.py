@@ -37,19 +37,19 @@ with sync_playwright() as p:
 
     # Author: create, name, bio, publish
     alex.click("nav .type:has-text('author')")
-    alex.click(".list button.primary")
+    alex.click(".list header button")
     alex.wait_for_selector(".document")
     alex.fill(".field:has(.field-label:has-text('name')) input", "Ada Lovelace")
     ed = alex.locator(".field:has(.field-label:has-text('bio')) .ProseMirror")
     ed.click(); alex.keyboard.type("Wrote the first program.")
     alex.click("h1")  # blur
     alex.wait_for_timeout(1500)
-    alex.click(".actions button:has-text('Publish')")
-    alex.wait_for_selector(".doc-header .muted:has-text('Published, revision 1')", timeout=10000)
+    alex.click(".actions button.primary:has-text('Publish')")
+    alex.wait_for_selector(".doc-header .state:has-text('Published') .rev:has-text('r1')", timeout=10000)
 
     # Post: create, fields, slug from title, body, author, publish
     alex.click("nav .type:has-text('post')")
-    alex.click(".list button.primary")
+    alex.click(".list header button")
     alex.wait_for_selector(".document")
     alex.fill(".field:has(.field-label:has-text('title')) input", "Hello, World")
     alex.wait_for_timeout(900)
@@ -72,19 +72,21 @@ with sync_playwright() as p:
     bea_body = bea.inner_text(".field:has(.field-label:has-text('body')) .ProseMirror")
     alex.select_option(".field:has(.field-label:has-text('author')) select", label="Ada Lovelace")
     alex.wait_for_timeout(1200)
-    problems_before = alex.locator(".problems").count()
-    alex.click(".actions button:has-text('Publish')")
-    alex.wait_for_selector(".doc-header .muted:has-text('Published, revision 1')", timeout=10000)
+    problems_before = alex.locator(".notice.todo").count()
+    alex.click(".actions button.primary:has-text('Publish')")
+    alex.wait_for_selector(".doc-header .state:has-text('Published') .rev:has-text('r1')", timeout=10000)
     alex.screenshot(path=f"{out}/04-published.png")
     # Bea sees it published, edits title -> "Changes" badge; history
-    bea.wait_for_selector(".doc-header .muted:has-text('Published, revision 1')", timeout=10000)
+    bea.wait_for_selector(".doc-header .state:has-text('Published') .rev:has-text('r1')", timeout=10000)
     bea.click(".actions button:has-text('Edit')")
     bea.wait_for_selector(".field:has(.field-label:has-text('title')) input:not([disabled])")
     bea.fill(".field:has(.field-label:has-text('title')) input", "Hello, World (edited)")
     bea.wait_for_timeout(1200)
-    alex.wait_for_selector(".list li:has-text('Hello, World (edited)') .badge.draft", timeout=10000)
+    alex.wait_for_selector(".list li:has-text('Hello, World (edited)') .dot.changes", timeout=10000)
+    bea.wait_for_selector(".field.changed .mark", timeout=10000)
+    changed_fields = bea.locator(".field.changed").count()
     bea.click(".actions button:has-text('History')")
-    bea.wait_for_selector(".revisions li")
+    bea.wait_for_selector(".history li")
     bea.screenshot(path=f"{out}/05-bea-changes-history.png")
     list_text = alex.inner_text(".list")
 
@@ -96,13 +98,14 @@ with sync_playwright() as p:
     rita.wait_for_selector(".document")
     rita_actions = rita.inner_text(".actions")
     rita.screenshot(path=f"{out}/06-reader.png")
-    result = {"lockNote": note, "beaBodyAfterUnlock": bea_body, "problemsBeforePublish": problems_before, "list": list_text, "readerActions": rita_actions, "errors": logs}
+    result = {"lockNote": note, "beaBodyAfterUnlock": bea_body, "problemsBeforePublish": problems_before, "list": list_text, "readerActions": rita_actions, "changedFields": changed_fields, "errors": logs}
     print(json.dumps(result, indent=1))
     b.close()
-    assert "alex is editing" in note, note
+    assert "Alex is editing" in note, note
     assert "First post from the studio." in bea_body, bea_body
     assert problems_before == 0
-    assert "Published" in list_text and "Changes" in list_text, list_text
+    assert "Hello, World (edited)" in list_text and "r1" in list_text, list_text
     assert rita_actions.strip() == "", rita_actions
+    assert changed_fields == 1, changed_fields
     assert not [l for l in logs if "pageerror" in l or (len(l) > 1 and isinstance(l[1], int))], logs
     print("studio walkthrough: ok")

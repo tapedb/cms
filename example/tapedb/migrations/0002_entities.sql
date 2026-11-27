@@ -20,10 +20,13 @@ CREATE TABLE IF NOT EXISTS "author_draft" (
   "bio" TEXT,
   "bio_locked_by" TEXT,
   "bio_locked_until" REAL,
-  "document_id" TEXT REFERENCES "author"("id") ON DELETE CASCADE
+  "document_id" TEXT REFERENCES "author"("id") ON DELETE CASCADE,
+  "draft_of" TEXT
 );
 
 CREATE INDEX IF NOT EXISTS "author_draft_document_id_idx" ON "author_draft" ("document_id");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "author_draft_draft_of_idx" ON "author_draft" ("draft_of");
 
 CREATE TABLE IF NOT EXISTS "author_revision" (
   "id" TEXT PRIMARY KEY NOT NULL,
@@ -92,7 +95,8 @@ CREATE TABLE IF NOT EXISTS "post_draft" (
   "body_locked_until" REAL,
   "author_id" TEXT REFERENCES "author"("id") ON DELETE RESTRICT,
   "related_ref" TEXT,
-  "document_id" TEXT REFERENCES "post"("id") ON DELETE CASCADE
+  "document_id" TEXT REFERENCES "post"("id") ON DELETE CASCADE,
+  "draft_of" TEXT
 );
 
 CREATE INDEX IF NOT EXISTS "post_draft_slug_idx" ON "post_draft" ("slug");
@@ -102,6 +106,8 @@ CREATE INDEX IF NOT EXISTS "post_draft_author_id_idx" ON "post_draft" ("author_i
 CREATE INDEX IF NOT EXISTS "post_draft_related_ref_idx" ON "post_draft" ("related_ref");
 
 CREATE INDEX IF NOT EXISTS "post_draft_document_id_idx" ON "post_draft" ("document_id");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "post_draft_draft_of_idx" ON "post_draft" ("draft_of");
 
 CREATE TABLE IF NOT EXISTS "post_revision" (
   "id" TEXT PRIMARY KEY NOT NULL,
@@ -162,10 +168,13 @@ CREATE TABLE IF NOT EXISTS "note_draft" (
   "updated_at" INTEGER NOT NULL,
   "updated_seq" INTEGER NOT NULL DEFAULT 0,
   "text" TEXT,
-  "document_id" TEXT REFERENCES "note"("id") ON DELETE CASCADE
+  "document_id" TEXT REFERENCES "note"("id") ON DELETE CASCADE,
+  "draft_of" TEXT
 );
 
 CREATE INDEX IF NOT EXISTS "note_draft_document_id_idx" ON "note_draft" ("document_id");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "note_draft_draft_of_idx" ON "note_draft" ("draft_of");
 
 CREATE TABLE IF NOT EXISTS "note_revision" (
   "id" TEXT PRIMARY KEY NOT NULL,

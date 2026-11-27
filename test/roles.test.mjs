@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dataset, person, refused, startDev } from "./harness.mjs";
+import { draftId } from "../src/content.ts";
 
 startDev();
 
@@ -23,7 +24,7 @@ test("a reader sees published documents only and cannot write", async () => {
   assert.deepEqual(await reader.author.findMany({}), []);
   assert.equal((await refused(reader.authorDraft.findMany({}))).code, "permission_denied");
   await refused(reader.cms.create("author", { name: "Rita" }));
-  await refused(reader.authorDraft.update({ where: { id: authorId }, data: { name: "x" } }));
+  await refused(reader.authorDraft.update({ where: { id: draftId(authorId) }, data: { name: "x" } }));
   await refused(reader.authorRevision.findMany({}));
   await refused(reader.cmsRelease.create({ data: { name: "r" } }));
 });
@@ -31,14 +32,14 @@ test("a reader sees published documents only and cannot write", async () => {
 test("a contributor writes drafts but cannot publish", async () => {
   const { contributor, editor } = await cast();
   const authorId = await contributor.cms.create("author", { name: "Carl's draft" });
-  await contributor.authorDraft.update({ where: { id: authorId }, data: { name: "Carl's draft, edited" } });
-  const draft = await contributor.authorDraft.findUnique({ where: { id: authorId } });
-  assert.equal((await refused(contributor.cms.publish("author", draft.id, 0, draft))).code, "permission_denied");
+  await contributor.authorDraft.update({ where: { id: draftId(authorId) }, data: { name: "Carl's draft, edited" } });
+  const draft = await contributor.authorDraft.findUnique({ where: { id: draftId(authorId) } });
+  assert.equal((await refused(contributor.cms.publish("author", draft.documentId, 0, draft))).code, "permission_denied");
   // Not straight at the model either, nor by creating a document already published.
   await refused(contributor.author.update({ where: { id: authorId }, data: { name: "x", rev: 1, publishedAt: Date.now() } }));
   await refused(contributor.author.create({ data: { name: "y", rev: 0, publishedAt: Date.now() } }));
   // The editor publishes the contributor's draft.
-  await editor.cms.publish("author", draft.id, 0, draft);
+  await editor.cms.publish("author", draft.documentId, 0, draft);
   assert.equal((await contributor.author.findUnique({ where: { id: authorId } })).rev, 1);
 });
 

@@ -1,7 +1,19 @@
 // Bundles the studio (src/studio/main.tsx) into src/studio/bundle.gen.ts, a
 // string the Worker serves. Run after changing anything under src/studio.
 import { build } from "esbuild";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+
+// Inter for the interface, Newsreader for the document (title and rich text).
+// Both under the SIL Open Font License 1.1, embedded so the studio needs no
+// font host.
+const font = (pkg, file) => readFileSync(new URL(`../node_modules/@fontsource-variable/${pkg}/files/${file}`, import.meta.url)).toString("base64");
+const face = (family, pkg, file, style) =>
+  `@font-face{font-family:"${family}";font-style:${style};font-display:swap;font-weight:100 900;src:url(data:font/woff2;base64,${font(pkg, file)}) format("woff2")}`;
+const FONT_CSS = [
+  face("Inter Variable", "inter", "inter-latin-wght-normal.woff2", "normal"),
+  face("Newsreader Variable", "newsreader", "newsreader-latin-wght-normal.woff2", "normal"),
+  face("Newsreader Variable", "newsreader", "newsreader-latin-wght-italic.woff2", "italic"),
+].join("");
 
 const result = await build({
   entryPoints: [new URL("../src/studio/main.tsx", import.meta.url).pathname],
@@ -12,7 +24,7 @@ const result = await build({
   minify: true,
   write: false,
   jsx: "automatic",
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: { "process.env.NODE_ENV": '"production"', __FONT_CSS__: JSON.stringify(FONT_CSS) },
   legalComments: "none",
 });
 const code = result.outputFiles[0].text;

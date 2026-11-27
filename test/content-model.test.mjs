@@ -9,6 +9,7 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claim, dataset, doc, person, refused, startDev, URL } from "./harness.mjs";
+import { draftId } from "../src/content.ts";
 
 startDev();
 
@@ -42,13 +43,18 @@ test("a draft may be incomplete; publishing an incomplete or invalid document is
   const db = person(dataset(), "ed", "editor");
   const authorId = await publishedAuthor(db);
 
+  // A document has one draft: a draft under any other id is refused.
+  const other = await db.cms.create("post", { title: "Other" });
+  await refused(db.postDraft.create({ data: { id: `${other}:second`, documentId: other, draftOf: other, title: "Second" } }));
+  assert.equal((await refused(db.postDraft.create({ data: { id: `${other}:third`, documentId: other, draftOf: `${other}-x`, title: "Third" } }))).code, "permission_denied");
+
   // Incomplete drafts are fine: an editor works on them over time.
   const postId = await db.cms.create("post", { title: "Hello" });
-  const draft = await db.postDraft.findUnique({ where: { id: postId } });
+  const draft = await db.postDraft.findUnique({ where: { id: draftId(postId) } });
   assert.equal(draft.title, "Hello");
 
   // Publishing without slug, body and author: refused inside the transaction.
-  const incomplete = await refused(db.cms.publish("post", draft.id, 0, draft));
+  const incomplete = await refused(db.cms.publish("post", draft.documentId, 0, draft));
   assert.equal(incomplete.code, "permission_denied");
 
   // The same write sent straight at the model, bypassing ops.ts, is refused too.
@@ -56,16 +62,16 @@ test("a draft may be incomplete; publishing an incomplete or invalid document is
   assert.equal(direct.code, "permission_denied");
 
   // A field constraint holds on drafts as well: no 121-character title.
-  assert.equal((await refused(db.postDraft.update({ where: { id: postId }, data: { title: "x".repeat(121) } }))).code, "permission_denied");
+  assert.equal((await refused(db.postDraft.update({ where: { id: draftId(postId) }, data: { title: "x".repeat(121) } }))).code, "permission_denied");
 
   // An invalid slug cannot be published.
   const bad = { ...draft, slug: "Not A Slug", body: doc("Body"), authorId };
-  assert.equal((await refused(db.cms.publish("post", bad.id, 0, bad))).code, "permission_denied");
+  assert.equal((await refused(db.cms.publish("post", bad.documentId, 0, bad))).code, "permission_denied");
 
   // Complete and valid: lands.
   // body is a rich-text field: writing it needs its lock, taken in the same write here.
   await db.cms.lock("post", postId, "body");
-  await db.postDraft.update({ where: { id: postId }, data: { slug: "hello", body: doc("Body"), authorId } });
+  await db.postDraft.update({ where: { id: draftId(postId) }, data: { slug: "hello", body: doc("Body"), authorId } });
   await db.cms.publish("post", postId, 0);
   const published = await db.post.findUnique({ where: { id: postId } });
   assert.equal(published.rev, 1);
@@ -102,7 +108,7 @@ test("a strong reference refuses the target's deletion; a weak one may dangle", 
   assert.equal(await db.post.findUnique({ where: { id: post.relatedRef } }), null);
 
   // A strong reference to a document that does not exist is refused.
-  await refused(db.postDraft.create({ data: { id: missing, documentId: postId, title: "x", authorId: missing } }));
+  await refused(db.postDraft.create({ data: { id: draftId(postId), documentId: postId, draftOf: postId, title: "x", authorId: missing } }));
 });
 
 test("an additive change to a content type generates a migration with no data-loss flag; a removal needs one", () => {

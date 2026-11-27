@@ -5,8 +5,9 @@
  *   <type>          the document: its published values, `rev` and `publishedAt`.
  *                   Strong references point here, so a referenced document
  *                   cannot be deleted while anything points at it.
- *   <type>Draft     the working copy. It has its document's id, so a document
- *                   has at most one draft.
+ *   <type>Draft     the working copy, with the id `<documentId>:draft` (draftId).
+ *                   `draftOf` repeats the document id under a unique index, so
+ *                   a document has at most one draft.
  *   <type>Revision  an immutable snapshot written with every publish and
  *                   unpublish: values, rev and writer.
  *   <type>Version   a document's values inside a release (cmsRelease); a
@@ -53,6 +54,13 @@ export type ContentTypes = Record<string, Record<string, FieldDef>>;
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const LOCK_MS = 30_000;
+
+/**
+ * The id of a document's draft. A draft never shares its document's id: rows
+ * with one id in two models would also be one row in a client's optimistic
+ * writes.
+ */
+export const draftId = (documentId: string) => `${documentId}:draft`;
 
 /** The stored column for a field: strong references store `<name>Id`, weak ones `<name>Ref`. */
 export function column(name: string, def: FieldDef): string {
@@ -149,9 +157,11 @@ function draftRules(fields: Record<string, FieldDef>) {
   const locked = Object.entries(fields).filter(([, d]) => d.kind === "richText" && d.lock !== false).map(([n]) => n);
   return {
     read: role("member"),
-    create: check(({ auth, data }: any) => auth.role >= MEMBER && validate(fields, data ?? {}, false).length === 0),
+    // One draft per document: draftOf is unique and must be the document's id.
+    create: check(({ auth, data }: any) => auth.role >= MEMBER && data?.draftOf === data?.documentId && validate(fields, data ?? {}, false).length === 0),
     update: check(({ auth, row, data, changed }: any) => {
       if (auth.role < MEMBER || !row) return false;
+      if (changed?.includes("draftOf") || changed?.includes("documentId")) return false;
       const now = Date.now();
       for (const name of locked) {
         const by = `${name}LockedBy`;
@@ -215,8 +225,8 @@ export function compile(types: ContentTypes) {
     }).access(documentRules(fields));
     models[`${type}Draft`] = model({
       ...columns(fields, true),
-      // The draft's id is its document's id, so a document has at most one draft.
       document: t.belongsTo(type, { onDelete: "cascade" }),
+      draftOf: t.string().unique(),
     }).access(draftRules(fields));
     models[`${type}Revision`] = model({
       document: t.belongsTo(type, { onDelete: "cascade" }),

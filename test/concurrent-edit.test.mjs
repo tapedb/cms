@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dataset, doc, person, refused, startDev } from "./harness.mjs";
+import { draftId } from "../src/content.ts";
 import { LOCK_MS } from "../src/content.ts";
 
 startDev();
@@ -22,7 +23,7 @@ test("two editors writing different fields of one draft at once: both land", asy
         : b.cms.edit("post", postId, { summary: `summary ${i}` })
     )
   );
-  const draft = await a.postDraft.findUnique({ where: { id: postId } });
+  const draft = await a.postDraft.findUnique({ where: { id: draftId(postId) } });
   assert.match(draft.title, /^title \d$/);
   assert.match(draft.summary, /^summary \d$/);
 });
@@ -33,12 +34,12 @@ test("baseline without a lock: two edits to one rich-text body, one is lost", as
   const b = person(ws, "bea", "editor");
   const noteId = await a.cms.create("note", { text: doc("start") });
   // Both read the same body and each adds a paragraph.
-  const base = (await a.noteDraft.findUnique({ where: { id: noteId } })).text;
+  const base = (await a.noteDraft.findUnique({ where: { id: draftId(noteId) } })).text;
   await Promise.all([
     a.cms.edit("note", noteId, { text: { ...base, content: [...base.content, para("from Alex")] } }),
     b.cms.edit("note", noteId, { text: { ...base, content: [...base.content, para("from Bea")] } }),
   ]);
-  const final = texts((await a.noteDraft.findUnique({ where: { id: noteId } })).text);
+  const final = texts((await a.noteDraft.findUnique({ where: { id: draftId(noteId) } })).text);
   assert.equal(final.length, 2, `last write wins on the whole body: ${final}`);
   assert.equal(final.filter((t) => t.startsWith("from ")).length, 1, "exactly one of the two edits survived");
 });
@@ -50,7 +51,7 @@ test("with a field lock: the second editor is refused until the first releases, 
   const postId = await a.cms.create("post", { title: "Locked", body: doc("start") });
 
   await a.cms.lock("post", postId, "body");
-  const base = (await a.postDraft.findUnique({ where: { id: postId } })).body;
+  const base = (await a.postDraft.findUnique({ where: { id: draftId(postId) } })).body;
   await a.cms.edit("post", postId, { body: { ...base, content: [...base.content, para("from Alex")] } });
 
   // Bea cannot take the lock, cannot write the body, cannot release Alex's lock.
@@ -62,17 +63,17 @@ test("with a field lock: the second editor is refused until the first releases, 
   const other = await c.cms.create("post", { title: "Other", body: doc("x") });
   assert.equal((await refused(c.cms.lock("post", other, "body", Date.now() + 3_600_000))).code, "permission_denied");
   // Written straight at the model, in Alex's name on a free field: refused too.
-  assert.equal((await refused(c.postDraft.update({ where: { id: other }, data: { bodyLockedBy: "alex", bodyLockedUntil: Date.now() + LOCK_MS } }))).code, "permission_denied");
+  assert.equal((await refused(c.postDraft.update({ where: { id: draftId(other) }, data: { bodyLockedBy: "alex", bodyLockedUntil: Date.now() + LOCK_MS } }))).code, "permission_denied");
   // Other fields stay open while the body is locked.
   await b.cms.edit("post", postId, { summary: "Bea's summary" });
 
   await a.cms.unlock("post", postId, "body");
   await b.cms.lock("post", postId, "body");
-  const current = (await b.postDraft.findUnique({ where: { id: postId } })).body;
+  const current = (await b.postDraft.findUnique({ where: { id: draftId(postId) } })).body;
   await b.cms.edit("post", postId, { body: { ...current, content: [...current.content, para("from Bea")] } });
   await b.cms.unlock("post", postId, "body");
 
-  const draft = await a.postDraft.findUnique({ where: { id: postId } });
+  const draft = await a.postDraft.findUnique({ where: { id: draftId(postId) } });
   assert.deepEqual(texts(draft.body), ["start", "from Alex", "from Bea"]);
   assert.equal(draft.summary, "Bea's summary");
   assert.equal(draft.bodyLockedBy, null);
@@ -85,7 +86,7 @@ test("concurrent attempts to take one lock: exactly one editor gets it", async (
   const results = await Promise.allSettled(editors.map(({ sub, db }) => db.cms.lock("post", postId, "body")));
   const winners = editors.filter((_, i) => results[i].status === "fulfilled").map((e) => e.sub);
   assert.equal(winners.length, 1, JSON.stringify(results.map((r) => r.status)));
-  assert.equal((await editors[0].db.postDraft.findUnique({ where: { id: postId } })).bodyLockedBy, winners[0]);
+  assert.equal((await editors[0].db.postDraft.findUnique({ where: { id: draftId(postId) } })).bodyLockedBy, winners[0]);
 });
 
 test("an expired lock can be taken over", async () => {
@@ -100,5 +101,5 @@ test("an expired lock can be taken over", async () => {
   await b.cms.lock("post", postId, "body");
   // Alex's expired lock no longer lets him write.
   await refused(a.cms.edit("post", postId, { body: doc("late") }));
-  assert.equal((await b.postDraft.findUnique({ where: { id: postId } })).bodyLockedBy, "bea");
+  assert.equal((await b.postDraft.findUnique({ where: { id: draftId(postId) } })).bodyLockedBy, "bea");
 });

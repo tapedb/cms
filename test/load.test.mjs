@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEPLOYED, dataset, person, startDev } from "./harness.mjs";
+import { draftId } from "../src/content.ts";
 
 startDev();
 
@@ -25,7 +26,7 @@ test(`${EDITORS} editors autosaving once a second with ${LIVE} live queries`, { 
   let updates = 0;
   for (let i = 0; i < LIVE; i++) {
     const e = editors[i % EDITORS];
-    const query = i % 2 === 0 ? e.db.postDraft.findMany({ orderBy: { updatedAt: "desc" }, take: 20 }) : e.db.postDraft.findUnique({ where: { id: editors[(i + 1) % EDITORS].docId } });
+    const query = i % 2 === 0 ? e.db.postDraft.findMany({ orderBy: { updatedAt: "desc" }, take: 20 }) : e.db.postDraft.findUnique({ where: { id: draftId(editors[(i + 1) % EDITORS].docId) } });
     stops.push(query.subscribe(({ data }) => { if (data) updates += 1; }));
   }
   await new Promise((r) => setTimeout(r, 2000));
@@ -62,7 +63,7 @@ test(`${EDITORS} editors autosaving once a second with ${LIVE} live queries`, { 
   assert.equal(failures.length, 0, `failed saves: ${failures.slice(0, 5).join(", ")}`);
   // Every editor's last save is what the draft holds.
   for (const e of editors) {
-    const d = await e.db.postDraft.findUnique({ where: { id: e.docId } });
+    const d = await e.db.postDraft.findUnique({ where: { id: draftId(e.docId) } });
     assert.equal(d.summary, `${e.sub} save ${e.saves}`);
   }
 });

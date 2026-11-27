@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dataset, doc, HOOK_SECRET, person, startDev, URL } from "./harness.mjs";
+import { draftId } from "../src/content.ts";
 import { signPayload } from "../src/signature.ts";
 
 startDev();
@@ -49,7 +50,7 @@ test("a published document reaches the delivery path by id and by slug; changes 
 
   // A new revision with a new slug: the old slug stops resolving.
   await ed.cms.draft("post", postId);
-  await ed.postDraft.update({ where: { id: postId }, data: { title: "Hello again", slug: "hello-again" } });
+  await ed.postDraft.update({ where: { id: draftId(postId) }, data: { title: "Hello again", slug: "hello-again" } });
   const t1 = Date.now();
   await ed.cms.publish("post", postId, 1);
   const second = await until(`/content/${ws}/post?slug=hello-again`, (r, b) => r.status === 200 && b.rev === 2);
