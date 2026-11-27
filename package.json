@@ -32,13 +32,14 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "tsup",
-    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build-studio.mjs && tsup",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.studio.json",
     "pretest": "cd example && node ../scripts/dev-vars.mjs TAPEDB_CLAIM_SECRET TAPEDB_KEY_SECRET",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
     "test:deployed": "node scripts/deployed.mjs",
     "verify": "npm run typecheck && npm test && npm run build",
-    "dev": "cd example && tapedb dev"
+    "dev": "cd example && tapedb dev",
+    "build:studio": "node scripts/build-studio.mjs"
   },
   "peerDependencies": {
     "@tapedb/tapedb": "^0.4.2"
@@ -47,7 +48,15 @@
     "@cloudflare/workers-types": "^5.20261127.1",
     "@tapedb/cli": "0.4.2",
     "@tapedb/tapedb": "0.4.2",
+    "@tiptap/pm": "^3.35.0",
+    "@tiptap/react": "^3.35.0",
+    "@tiptap/starter-kit": "^3.35.0",
     "@types/node": "^22.10.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsup": "^9.0.0",
     "typescript": "^5.9.0",
     "wrangler": "^4.168.0"

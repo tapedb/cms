@@ -7,8 +7,20 @@
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": ["@cloudflare/workers-types", "@types/node"],
-    "lib": ["ES2022", "DOM"]
+    "types": [
+      "@cloudflare/workers-types",
+      "@types/node"
+    ],
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "jsx": "react-jsx"
   },
-  "include": ["src"]
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/studio"
+  ]
 }

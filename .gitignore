@@ -5,3 +5,4 @@ dist/
 .dev.vars.*
 example/tapedb/auth-page.gen.ts
 example/wrangler.deployed.jsonc
+shots/

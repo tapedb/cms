@@ -83,6 +83,20 @@ await cms.releases.publish(release); // every version in one transaction
 
 Each operation is one transaction. A refused write rejects with TapeDB's `permission_denied`.
 
+## Studio
+
+`withStudio` serves the editing studio from the same Worker:
+
+```ts
+import { withDelivery, withStudio } from "@tapedb/cms/worker";
+
+export default withStudio(withDelivery(tapedb.worker, delivery), { types: content.types });
+```
+
+At `/cms?workspace=<id>`: document lists per content type, forms generated from the fields, rich text with locks (another editor sees who is editing a field, and their saved changes appear as they land), autosave, publish, discard, unpublish, and the revision history with restore. What each person can do follows the role rules above.
+
+Sign-in: pass `tokenPath`, a route of your app that answers `GET ?workspace=<id>` with `{ token, sub, role }` for the signed-in user. Without it, the studio asks for a name and role and signs in through TapeDB's development claim route, which answers only outside production.
+
 ## Delivery
 
 `withDelivery` wraps the TapeDB Worker with read routes for websites:
@@ -111,6 +125,7 @@ npm install
 npm test              # the example app under tapedb dev
 npm run test:deployed # deploys the example to a temporary Worker, runs the tests, deletes it
 npm run build
+python3 scripts/studio-walkthrough.py   # with npm run dev running: two editors and a reader in Chrome
 ```
 
 `example/` is a complete app: its schema, Worker and migrations are what the tests run against.

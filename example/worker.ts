@@ -1,7 +1,7 @@
 import { studio } from "@tapedb/tapedb/studio";
 import { defineTapeDB } from "@tapedb/tapedb/worker";
 
-import { withDelivery } from "../src/worker.ts";
+import { withDelivery, withStudio } from "../src/worker.ts";
 import schema, { contentTypes } from "./tapedb.schema";
 import { migrations } from "./tapedb/migrations.gen";
 
@@ -26,4 +26,5 @@ const tapedb = defineTapeDB({
 
 export const WorkspaceRoom = tapedb.WorkspaceRoom;
 
-export default withDelivery(tapedb.worker as any, hookSecret ? { hookSecret, types } : null);
+// The studio at /cms, the delivery routes, then TapeDB.
+export default withStudio(withDelivery(tapedb.worker as any, hookSecret ? { hookSecret, types } : null), { types: contentTypes });

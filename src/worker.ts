@@ -20,6 +20,7 @@
 import { signRoleClaim } from "@tapedb/tapedb/worker";
 import { verifySignature } from "./signature.ts";
 export { signPayload, verifySignature } from "./signature.ts";
+export { withStudio, type StudioOptions } from "./studio-route.ts";
 
 const MAX_AGE = 10;
 const USER = 1;
