@@ -4,11 +4,13 @@ import { defineContent, field, publicFiles } from "../src/index.ts";
 export const content = defineContent({
   author: {
     name: field.string({ required: true, max: 80 }),
+    portrait: field.image(),
     bio: field.richText(),
   },
   post: {
     title: field.string({ required: true, max: 120 }),
     slug: field.slug({ required: true }),
+    cover: field.image(),
     summary: field.string({ max: 280 }),
     body: field.richText({ required: true }),
     author: field.reference("author", { required: true }),

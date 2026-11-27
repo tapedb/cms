@@ -30,10 +30,11 @@ test("each content type compiles to a document model and a draft model", async (
   const perType = (t) => [t, `${t}Draft`, `${t}Revision`, `${t}Version`];
   assert.deepEqual(names, [...perType("author"), "cmsRelease", ...perType("note"), ...perType("post")].sort());
   const post = data.namespaces.find((n) => n.apiName === "post");
-  assert.deepEqual(Object.keys(post.attributes).sort(), ["authorId", "body", "publishedAt", "relatedRef", "rev", "slug", "summary", "title"].sort());
+  assert.deepEqual(Object.keys(post.attributes).sort(), ["authorId", "body", "cover", "publishedAt", "relatedRef", "rev", "slug", "summary", "title"].sort());
   assert.equal(post.attributes.slug.unique, true);
   const draft = data.namespaces.find((n) => n.apiName === "postDraft");
   assert.ok("bodyLockedBy" in draft.attributes && "bodyLockedUntil" in draft.attributes);
+  assert.ok("editedBy" in draft.attributes, "drafts record their last editor");
   const link = data.links.find((l) => l.apiName === "post.author");
   assert.equal(link.foreignKey.onDelete, "RESTRICT", "the strong reference restricts deletes");
   assert.equal(data.links.find((l) => l.apiName === "postDraft.document").foreignKey.onDelete, "CASCADE");
@@ -139,4 +140,31 @@ test("an additive change to a content type generates a migration with no data-lo
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a draft records who edited it last, and nobody can sign an edit as someone else", async () => {
+  const ws = dataset();
+  const ana = person(ws, "ana", "editor");
+  const ben = person(ws, "ben", "member");
+  const id = await ana.cms.create("author", { name: "Ada" });
+  assert.equal((await ana.authorDraft.findUnique({ where: { id: draftId(id) } })).editedBy, "ana");
+  await ben.cms.edit("author", id, { name: "Ada L." });
+  assert.equal((await ana.authorDraft.findUnique({ where: { id: draftId(id) } })).editedBy, "ben");
+  await refused(ben.authorDraft.update({ where: { id: draftId(id) }, data: { name: "Ada Lovelace", editedBy: "ana" } }));
+  await refused(ben.authorDraft.create({ data: { id: draftId("x1"), documentId: "x1", draftOf: "x1", editedBy: "ana" } }));
+});
+
+test("an image field holds a file path, an optional description and a focal point inside the image", async () => {
+  const { validate } = await import("../src/content.ts");
+  const fields = { cover: { kind: "image", required: true } };
+  assert.deepEqual(validate(fields, { cover: { path: "public/media/a.png", alt: "A", x: 0.2, y: 0.9 } }, true), []);
+  assert.deepEqual(validate(fields, { cover: { path: "" } }, true), ["cover: not an image"]);
+  assert.deepEqual(validate(fields, { cover: { path: "public/media/a.png", x: 1.5 } }, true), ["cover: focal point outside the image"]);
+  assert.deepEqual(validate(fields, {}, true), ["cover: required"]);
+
+  const db = person(dataset(), "ed", "editor");
+  const id = await db.cms.create("post", { title: "With a cover" });
+  await refused(db.cms.edit("post", id, { cover: { path: "public/media/a.png", x: -1 } }));
+  await db.cms.edit("post", id, { cover: { path: "public/media/a.png", alt: "A harbour", x: 0.3, y: 0.6 } });
+  assert.equal((await db.postDraft.findUnique({ where: { id: draftId(id) } })).cover.alt, "A harbour");
 });

@@ -45,7 +45,7 @@ export function createCms(db: Db, content: Content, options: CmsOptions) {
       const docId = newId();
       await db.$transaction([
         db[type].create({ data: { id: docId, rev: 0 } }),
-        draftModel(type).create({ data: { id: draftId(docId), documentId: docId, draftOf: docId, ...values } }),
+        draftModel(type).create({ data: { id: draftId(docId), documentId: docId, draftOf: docId, editedBy: options.sub, ...values } }),
       ]);
       return docId;
     },
@@ -56,13 +56,13 @@ export function createCms(db: Db, content: Content, options: CmsOptions) {
       if (existing) return existing;
       const doc = await db[type].findUnique({ where: { id: docId } });
       if (!doc) throw new Error(`no ${type} ${docId}`);
-      await draftModel(type).create({ data: { id: draftId(docId), documentId: docId, draftOf: docId, ...pick(type, doc) } });
+      await draftModel(type).create({ data: { id: draftId(docId), documentId: docId, draftOf: docId, editedBy: options.sub, ...pick(type, doc) } });
       return draftModel(type).findUnique({ where: { id: draftId(docId) } });
     },
 
     /** Writes draft fields. A rich-text field needs its lock (`lock`), or the write is refused. */
     edit(type: string, docId: string, values: Row) {
-      return draftModel(type).update({ where: { id: draftId(docId) }, data: values });
+      return draftModel(type).update({ where: { id: draftId(docId) }, data: { ...values, editedBy: options.sub } });
     },
 
     /** Discards the draft; the published document is untouched. */
@@ -114,7 +114,7 @@ export function createCms(db: Db, content: Content, options: CmsOptions) {
       const existing = await draftModel(type).findUnique({ where: { id: draftId(docId) } });
       return db.$transaction([
         ...(existing ? [draftModel(type).delete({ where: { id: draftId(docId) } })] : []),
-        draftModel(type).create({ data: { id: draftId(docId), documentId: docId, draftOf: docId, ...revision.values } }),
+        draftModel(type).create({ data: { id: draftId(docId), documentId: docId, draftOf: docId, editedBy: options.sub, ...revision.values } }),
       ]);
     },
 

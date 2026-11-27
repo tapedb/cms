@@ -17,6 +17,7 @@ export const content = defineContent({
   post: {
     title: field.string({ required: true, max: 120 }),
     slug: field.slug({ required: true }),
+    cover: field.image(),
     body: field.richText({ required: true }),
     author: field.reference("author", { required: true }),
     related: field.reference("post", { weak: true }),
@@ -26,14 +27,14 @@ export const content = defineContent({
 export default schema(content.models, { files: publicFiles });
 ```
 
-Fields: `string` (`max`, `pattern`), `slug`, `number` (`min`, `max`), `richText` (ProseMirror JSON), `reference` (strong or `weak`). Every field takes `required`.
+Fields: `string` (`max`, `pattern`), `slug`, `number` (`min`, `max`), `richText` (ProseMirror JSON), `reference` (strong or `weak`), `image` (`{ path, alt, x, y }`, a workspace file and its focal point). Every field takes `required`.
 
 Each content type compiles to four models:
 
 | Model | Holds |
 | --- | --- |
 | `post` | the published values, `rev`, `publishedAt` |
-| `postDraft` | the working copy, one per document (id `draftId(postId)`) |
+| `postDraft` | the working copy, one per document (id `draftId(postId)`), with `editedBy`, the last person to write it |
 | `postRevision` | an immutable snapshot per publish and unpublish |
 | `postVersion` | the document's values inside a release |
 
@@ -93,7 +94,17 @@ import { withDelivery, withStudio } from "@tapedb/cms/worker";
 export default withStudio(withDelivery(tapedb.worker, delivery), { types: content.types });
 ```
 
-At `/cms?workspace=<id>`: document lists per content type, forms generated from the fields, rich text with locks (another editor sees who is editing a field, and their saved changes appear as they land), autosave, publish, discard, unpublish, and the revision history with restore. A field whose draft differs from the published revision is marked in the margin. What each person can do follows the role rules above. Light and dark follow the system setting.
+At `/cms?workspace=<id>`:
+
+- **Home**: what waits for review (or, for contributors, their open drafts), the latest publishes across types, and who is in the studio and which document and field each person is in.
+- **Lists**: each type's documents with an excerpt, status, revision, last editor and time; search (`/`) and filters for drafts, documents in review and published ones. People working on a document show beside it.
+- **Documents**: forms generated from the fields; rich text with locks (another editor sees who is editing a field, and their saved changes appear as they land); autosave; a margin mark on every field whose draft differs from the published revision; history with restore.
+- **Review and publish**: the review sheet lists each changed field with word-level proof marks (deletions struck, insertions underlined) and publishes the draft as the next revision (`⌘↵`).
+- **Preview** (`⌘.`): the document as a reader sees it, beside the form, live, switching between the draft and the published revision.
+- **Media**: images uploaded to the workspace's files under `public/media/`, which `/img` serves to websites. An `image` field holds `{ path, alt, x, y }`; clicking the image sets the focal point, and the field shows the wide, square and tall crops it produces.
+- **Jump to** (`⌘K`): any document, type or action by name.
+
+What each person can do follows the role rules above. Light and dark follow the system setting.
 
 Sign-in: pass `tokenPath`, a route of your app that answers `GET ?workspace=<id>` with `{ token, sub, role }` for the signed-in user. Without it, the studio asks for a name and role and signs in through TapeDB's development claim route, which answers only outside production.
 

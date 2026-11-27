@@ -21,7 +21,7 @@ const result = await build({
   format: "iife",
   platform: "browser",
   target: "es2022",
-  minify: true,
+  minify: process.env.STUDIO_DEBUG ? false : true,
   write: false,
   jsx: "automatic",
   define: { "process.env.NODE_ENV": '"production"', __FONT_CSS__: JSON.stringify(FONT_CSS) },

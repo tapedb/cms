@@ -39,7 +39,8 @@ export type FieldDef =
   | ({ kind: "slug" } & Base)
   | ({ kind: "number"; min?: number; max?: number } & Base)
   | ({ kind: "richText"; lock?: boolean } & Base)
-  | ({ kind: "reference"; to: string; weak?: boolean } & Base);
+  | ({ kind: "reference"; to: string; weak?: boolean } & Base)
+  | ({ kind: "image" } & Base);
 
 export const field = {
   string: (o: Omit<Extract<FieldDef, { kind: "string" }>, "kind"> = {}): FieldDef => ({ kind: "string", ...o }),
@@ -48,7 +49,17 @@ export const field = {
   /** `lock: false` leaves the field without a lock (last write wins), as a baseline. */
   richText: (o: { lock?: boolean } & Base = {}): FieldDef => ({ kind: "richText", ...o }),
   reference: (to: string, o: { weak?: boolean } & Base = {}): FieldDef => ({ kind: "reference", to, ...o }),
+  /** A workspace file (`{ path, alt, x, y }`, x and y the focal point from 0 to 1). */
+  image: (o: Base = {}): FieldDef => ({ kind: "image", ...o }),
 };
+
+export interface ImageValue {
+  path: string;
+  alt?: string;
+  /** Focal point, 0 to 1 from the left and top. */
+  x?: number;
+  y?: number;
+}
 
 export type ContentTypes = Record<string, Record<string, FieldDef>>;
 
@@ -93,6 +104,11 @@ export function validate(fields: Record<string, FieldDef>, values: Record<string
       }
     }
     if (def.kind === "richText" && !Array.isArray((v as { content?: unknown }).content)) problems.push(`${name}: not a rich-text document`);
+    if (def.kind === "image") {
+      const img = v as ImageValue;
+      if (typeof img !== "object" || typeof img.path !== "string" || !img.path) problems.push(`${name}: not an image`);
+      else if ([img.x, img.y].some((n) => n !== undefined && (typeof n !== "number" || n < 0 || n > 1))) problems.push(`${name}: focal point outside the image`);
+    }
   }
   return problems;
 }
@@ -117,6 +133,9 @@ function columns(fields: Record<string, FieldDef>, draft: boolean, locks = draft
           out[`${name}LockedBy`] = t.string().optional();
           out[`${name}LockedUntil`] = t.number().optional();
         }
+        break;
+      case "image":
+        out[name] = t.json().optional();
         break;
       case "reference":
         // A strong reference is a foreign key that refuses the target's deletion.
@@ -158,10 +177,15 @@ function draftRules(fields: Record<string, FieldDef>) {
   return {
     read: role("member"),
     // One draft per document: draftOf is unique and must be the document's id.
-    create: check(({ auth, data }: any) => auth.role >= MEMBER && data?.draftOf === data?.documentId && validate(fields, data ?? {}, false).length === 0),
+    create: check(
+      ({ auth, data }: any) =>
+        auth.role >= MEMBER && data?.draftOf === data?.documentId && (data?.editedBy == null || data.editedBy === auth.sub) && validate(fields, data ?? {}, false).length === 0,
+    ),
     update: check(({ auth, row, data, changed }: any) => {
       if (auth.role < MEMBER || !row) return false;
       if (changed?.includes("draftOf") || changed?.includes("documentId")) return false;
+      // The last editor is always the writer.
+      if (changed?.includes("editedBy") && data?.editedBy !== auth.sub) return false;
       const now = Date.now();
       for (const name of locked) {
         const by = `${name}LockedBy`;
@@ -227,6 +251,7 @@ export function compile(types: ContentTypes) {
       ...columns(fields, true),
       document: t.belongsTo(type, { onDelete: "cascade" }),
       draftOf: t.string().unique(),
+      editedBy: t.string().optional(),
     }).access(draftRules(fields));
     models[`${type}Revision`] = model({
       document: t.belongsTo(type, { onDelete: "cascade" }),

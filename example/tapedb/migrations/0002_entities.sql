@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS "author" (
   "updated_at" INTEGER NOT NULL,
   "updated_seq" INTEGER NOT NULL DEFAULT 0,
   "name" TEXT,
+  "portrait" TEXT,
   "bio" TEXT,
   "rev" REAL DEFAULT 0,
   "published_at" REAL
@@ -17,11 +18,13 @@ CREATE TABLE IF NOT EXISTS "author_draft" (
   "updated_at" INTEGER NOT NULL,
   "updated_seq" INTEGER NOT NULL DEFAULT 0,
   "name" TEXT,
+  "portrait" TEXT,
   "bio" TEXT,
   "bio_locked_by" TEXT,
   "bio_locked_until" REAL,
   "document_id" TEXT REFERENCES "author"("id") ON DELETE CASCADE,
-  "draft_of" TEXT
+  "draft_of" TEXT,
+  "edited_by" TEXT
 );
 
 CREATE INDEX IF NOT EXISTS "author_draft_document_id_idx" ON "author_draft" ("document_id");
@@ -50,6 +53,7 @@ CREATE TABLE IF NOT EXISTS "author_version" (
   "updated_at" INTEGER NOT NULL,
   "updated_seq" INTEGER NOT NULL DEFAULT 0,
   "name" TEXT,
+  "portrait" TEXT,
   "bio" TEXT,
   "release_id" TEXT REFERENCES "cms_release"("id") ON DELETE CASCADE,
   "document_id" TEXT REFERENCES "author"("id") ON DELETE CASCADE
@@ -66,6 +70,7 @@ CREATE TABLE IF NOT EXISTS "post" (
   "updated_seq" INTEGER NOT NULL DEFAULT 0,
   "title" TEXT,
   "slug" TEXT,
+  "cover" TEXT,
   "summary" TEXT,
   "body" TEXT,
   "author_id" TEXT REFERENCES "author"("id") ON DELETE RESTRICT,
@@ -89,6 +94,7 @@ CREATE TABLE IF NOT EXISTS "post_draft" (
   "updated_seq" INTEGER NOT NULL DEFAULT 0,
   "title" TEXT,
   "slug" TEXT,
+  "cover" TEXT,
   "summary" TEXT,
   "body" TEXT,
   "body_locked_by" TEXT,
@@ -96,7 +102,8 @@ CREATE TABLE IF NOT EXISTS "post_draft" (
   "author_id" TEXT REFERENCES "author"("id") ON DELETE RESTRICT,
   "related_ref" TEXT,
   "document_id" TEXT REFERENCES "post"("id") ON DELETE CASCADE,
-  "draft_of" TEXT
+  "draft_of" TEXT,
+  "edited_by" TEXT
 );
 
 CREATE INDEX IF NOT EXISTS "post_draft_slug_idx" ON "post_draft" ("slug");
@@ -132,6 +139,7 @@ CREATE TABLE IF NOT EXISTS "post_version" (
   "updated_seq" INTEGER NOT NULL DEFAULT 0,
   "title" TEXT,
   "slug" TEXT,
+  "cover" TEXT,
   "summary" TEXT,
   "body" TEXT,
   "author_id" TEXT REFERENCES "author"("id") ON DELETE RESTRICT,
@@ -169,7 +177,8 @@ CREATE TABLE IF NOT EXISTS "note_draft" (
   "updated_seq" INTEGER NOT NULL DEFAULT 0,
   "text" TEXT,
   "document_id" TEXT REFERENCES "note"("id") ON DELETE CASCADE,
-  "draft_of" TEXT
+  "draft_of" TEXT,
+  "edited_by" TEXT
 );
 
 CREATE INDEX IF NOT EXISTS "note_draft_document_id_idx" ON "note_draft" ("document_id");
