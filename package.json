@@ -1,0 +1,55 @@
+{
+  "name": "@tapedb/cms",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Content types in code, drafts, releases, revisions and a delivery path, on TapeDB and Cloudflare.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tapedb/cms.git"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "pretest": "cd example && node ../scripts/dev-vars.mjs TAPEDB_CLAIM_SECRET TAPEDB_KEY_SECRET",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "test:deployed": "node scripts/deployed.mjs",
+    "verify": "npm run typecheck && npm test && npm run build",
+    "dev": "cd example && tapedb dev"
+  },
+  "peerDependencies": {
+    "@tapedb/tapedb": "^0.4.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261127.1",
+    "@tapedb/cli": "0.4.2",
+    "@tapedb/tapedb": "0.4.2",
+    "@types/node": "^22.10.0",
+    "tsup": "^9.0.0",
+    "typescript": "^5.9.0",
+    "wrangler": "^4.168.0"
+  }
+}

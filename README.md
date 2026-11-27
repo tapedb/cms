@@ -1,0 +1,120 @@
+# @tapedb/cms
+
+A content backend on [TapeDB](https://github.com/tapedb/tapedb): content types defined in code, drafts, publishing, releases, revisions, roles and a cached delivery path, running in your own Cloudflare account.
+
+## Content types
+
+```ts
+// tapedb.schema.ts
+import { schema } from "@tapedb/tapedb/schema";
+import { defineContent, field, publicFiles } from "@tapedb/cms";
+
+export const content = defineContent({
+  author: {
+    name: field.string({ required: true, max: 80 }),
+    bio: field.richText(),
+  },
+  post: {
+    title: field.string({ required: true, max: 120 }),
+    slug: field.slug({ required: true }),
+    body: field.richText({ required: true }),
+    author: field.reference("author", { required: true }),
+    related: field.reference("post", { weak: true }),
+  },
+});
+
+export default schema(content.models, { files: publicFiles });
+```
+
+Fields: `string` (`max`, `pattern`), `slug`, `number` (`min`, `max`), `richText` (ProseMirror JSON), `reference` (strong or `weak`). Every field takes `required`.
+
+Each content type compiles to four models:
+
+| Model | Holds |
+| --- | --- |
+| `post` | the published values, `rev`, `publishedAt` |
+| `postDraft` | the working copy, one per document |
+| `postRevision` | an immutable snapshot per publish and unpublish |
+| `postVersion` | the document's values inside a release |
+
+Run `tapedb migrate dev` after changing content types. An added field is an additive migration; a removed field needs `--accept-data-loss`.
+
+## Rules
+
+The rules run on the server, inside the write's transaction:
+
+- A draft may be incomplete. A published document must be complete and valid.
+- Every write to a document advances `rev` by one, so a publish based on an older revision is refused.
+- A strong reference is a foreign key: its target cannot be deleted while referenced. A weak reference may point at nothing.
+- Published slugs are unique per type.
+- Rich-text fields are locked per editor while they are edited (30 seconds, renewed by the editor). A write to a locked field from anyone else is refused.
+- A revision is written in the writer's own name and never changes.
+
+| Role | Can |
+| --- | --- |
+| user | read published documents |
+| member | read and write drafts and release versions |
+| editor | publish, unpublish, publish releases |
+| admin | delete documents |
+
+## Operations
+
+```ts
+import { createCms } from "@tapedb/cms/client";
+
+const cms = createCms(db, content, { sub: user.id });
+
+const id = await cms.create("post", { title: "Hello" });
+await cms.lock("post", id, "body");
+await cms.edit("post", id, { body, slug: "hello", authorId });
+await cms.unlock("post", id, "body");
+await cms.publish("post", id, 0);   // publishes as rev 1
+
+await cms.draft("post", id);        // a new draft from the published values
+await cms.discard("post", id);
+await cms.unpublish("post", id, 1);
+await cms.revisions("post", id);
+await cms.restore("post", id, 1);   // revision 1's values into the draft
+
+const release = await cms.releases.create("Spring");
+await cms.releases.add(release, "post", id, { title: "Spring" });
+await cms.releases.publish(release); // every version in one transaction
+```
+
+Each operation is one transaction. A refused write rejects with TapeDB's `permission_denied`.
+
+## Delivery
+
+`withDelivery` wraps the TapeDB Worker with read routes for websites:
+
+```ts
+import { withDelivery } from "@tapedb/cms/worker";
+
+export default withDelivery(tapedb.worker, { hookSecret, types: ["author", "post"] });
+```
+
+| Route | Serves |
+| --- | --- |
+| `GET /content/:workspace/:type/:id` | a published document as JSON |
+| `GET /content/:workspace/:type?slug=:slug` | the same, by slug |
+| `GET /img/:workspace/:path?w&h&fx&fy&f` | an image file under `public/`, resized and cropped around the focal point (`fx`, `fy` from 0 to 1) |
+| `POST /_cms/hook` | TapeDB change webhooks, signed with `hookSecret` |
+
+Published documents reach the delivery routes through TapeDB webhooks to `/_cms/hook` and are stored in the `CONTENT` R2 bucket, ordered by `rev`. Responses are cached for 10 seconds. A change purges the cache in the data center the webhook lands in; elsewhere a cached response is served until it expires. Measured on workers.dev: a publish reaches the delivery routes in about 3 seconds.
+
+Bindings: `CONTENT` (R2) for delivery, `IMAGES` (Cloudflare Images) for `/img`. A Worker that receives its own webhooks on workers.dev needs the `global_fetch_strictly_public` compatibility flag.
+
+## Development
+
+```sh
+npm install
+npm test              # the example app under tapedb dev
+npm run test:deployed # deploys the example to a temporary Worker, runs the tests, deletes it
+npm run build
+```
+
+`example/` is a complete app: its schema, Worker and migrations are what the tests run against.
+
+## License
+
+MIT
