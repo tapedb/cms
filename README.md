@@ -2,6 +2,8 @@
 
 A content management system on [TapeDB](https://github.com/tapedb/tapedb), running in your own Cloudflare account: content types defined in code, drafts and publishing with revisions, releases and scheduled publishing, real-time co-editing, an editing studio you can brand and extend, a cached delivery path with a typed SDK for websites, and an importer.
 
+The full guide, with screenshots of the studio, is at [tapedb.dev/docs/cms](https://tapedb.dev/docs/cms/).
+
 Everything is enforced on the server: TapeDB's rules check every write inside its transaction (roles, validation, revision order, locks), so the studio, a script and an API client all meet the same rules.
 
 ## Adding it to a TapeDB app
