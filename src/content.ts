@@ -49,7 +49,7 @@ export type FieldDef =
   | ({ kind: "boolean" } & Base)
   | ({ kind: "select"; options: readonly string[] } & Base)
   | ({ kind: "date"; time?: boolean } & Base)
-  | ({ kind: "richText"; lock?: boolean } & Base)
+  | ({ kind: "richText"; lock?: boolean; collaborative?: boolean } & Base)
   | ({ kind: "reference"; to: string; weak?: boolean } & Base)
   | ({ kind: "image" } & Base)
   | ({ kind: "json" } & Base);
@@ -58,8 +58,12 @@ export const field = {
   string: (o: Omit<Extract<FieldDef, { kind: "string" }>, "kind"> = {}): FieldDef => ({ kind: "string", ...o }),
   slug: (o: Base = {}): FieldDef => ({ kind: "slug", ...o }),
   number: (o: Omit<Extract<FieldDef, { kind: "number" }>, "kind"> = {}): FieldDef => ({ kind: "number", ...o }),
-  /** `lock: false` leaves the field without a lock (last write wins), as a baseline. */
-  richText: (o: { lock?: boolean } & Base = {}): FieldDef => ({ kind: "richText", ...o }),
+  /**
+   * Rich text. By default one person edits the field at a time (a lock);
+   * `collaborative: true` lets several edit it at once, merged as they type;
+   * `lock: false` leaves it unguarded (last write wins), as a baseline.
+   */
+  richText: (o: { lock?: boolean; collaborative?: boolean } & Base = {}): FieldDef => ({ kind: "richText", ...o }),
   reference: (to: string, o: { weak?: boolean } & Base = {}): FieldDef => ({ kind: "reference", to, ...o }),
   /** A workspace file (`{ path, alt, x, y }`, x and y the focal point from 0 to 1). */
   image: (o: Base = {}): FieldDef => ({ kind: "image", ...o }),
@@ -154,7 +158,10 @@ function columns(fields: Record<string, FieldDef>, draft: boolean, locks = draft
         break;
       case "richText":
         out[name] = t.json().optional();
-        if (locks && def.lock !== false) {
+        if (locks && def.collaborative) {
+          // The merged editing state (a Yjs update) and the hash of the JSON it produced.
+          out[`${name}Collab`] = t.json().optional();
+        } else if (locks && def.lock !== false) {
           out[`${name}LockedBy`] = t.string().optional();
           out[`${name}LockedUntil`] = t.number().optional();
         }
@@ -206,7 +213,7 @@ function documentRules(fields: Record<string, FieldDef>) {
 }
 
 function draftRules(fields: Record<string, FieldDef>) {
-  const locked = Object.entries(fields).filter(([, d]) => d.kind === "richText" && d.lock !== false).map(([n]) => n);
+  const locked = Object.entries(fields).filter(([, d]) => d.kind === "richText" && d.lock !== false && !d.collaborative).map(([n]) => n);
   return {
     read: role("member"),
     // One draft per document: draftOf is unique and must be the document's id.

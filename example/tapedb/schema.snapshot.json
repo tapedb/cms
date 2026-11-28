@@ -58,14 +58,8 @@
           "indexed": false,
           "unique": false
         },
-        "bioLockedBy": {
-          "type": "string",
-          "optional": true,
-          "indexed": false,
-          "unique": false
-        },
-        "bioLockedUntil": {
-          "type": "number",
+        "bioCollab": {
+          "type": "json",
           "optional": true,
           "indexed": false,
           "unique": false

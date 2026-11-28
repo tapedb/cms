@@ -15,9 +15,7 @@
  *   POST <path>/share           a preview link for a document's draft (contributors and up)
  *   GET <path>/share?t=…        the preview page; .../share/data and .../share/file serve it
  */
-import { signRoleClaim, verifyRoleClaim } from "@tapedb/tapedb/worker";
 import { column, draftId } from "./content.ts";
-import { inProcessClient } from "./in-process.ts";
 import { signShare, verifyShare } from "./share.ts";
 import { type Asset, asset, type BrandClient, brandCss, checkBrand, origins, type StudioBrand } from "./brand.ts";
 import type { ContentTypes } from "./content.ts";
@@ -197,6 +195,8 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
     const bearer = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "");
     let claim: { sub: string; role: number };
     try {
+      // Loaded here: the Workers-only module stays out of the page routes (and out of Node tests).
+      const { verifyRoleClaim } = await import("@tapedb/tapedb/worker");
       claim = (await verifyRoleClaim(bearer, env, body.workspace)) as any;
     } catch {
       return json(401, { error: "unauthorized" });
@@ -215,6 +215,7 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
     const fields = options.types[share.type];
     if (!fields) return Response.json({ error: "not_found" }, { status: 404 });
     // Read as a contributor named after the link's maker: what they could see, nothing more.
+    const { inProcessClient } = await import("./in-process.ts");
     const db = inProcessClient(handler, env, ctx, options.types, url.origin, share.ws, { sub: share.by, role: 2 });
     try {
       const [doc, draft] = await Promise.all([db[share.type].findUnique({ where: { id: share.id } }), db[`${share.type}Draft`].findUnique({ where: { id: draftId(share.id) } })]);
@@ -240,6 +241,7 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
     const share = await verifyShare(env.TAPEDB_CLAIM_SECRET, url.searchParams.get("t"));
     const file = url.searchParams.get("path") ?? "";
     if (!share || !file.startsWith("public/") || file.includes("..")) return new Response("Not found", { status: 404 });
+    const { signRoleClaim } = await import("@tapedb/tapedb/worker");
     const { token } = await signRoleClaim(env.TAPEDB_CLAIM_SECRET, { sub: "cms-preview", workspaceId: share.ws, role: 1 as any, ttlSeconds: 60 });
     const res = await handler.fetch(new Request(`${url.origin}/engine/workspaces/${share.ws}/files/${file.split("/").map(encodeURIComponent).join("/")}`, { headers: { authorization: `Bearer ${token}` } }), env, ctx);
     if (!res.ok) return new Response("Not found", { status: 404 });

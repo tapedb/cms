@@ -4,6 +4,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { Bold, Crosshair, Heading2, ImagePlus, Italic, List, ListOrdered, Lock, Quote, Trash2 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { column, type FieldDef, type ImageValue, LOCK_MS, validate } from "../content.ts";
+import { CollaborativeRichText } from "./collab.tsx";
 import { type FieldInputProps, inputFor } from "./extend.tsx";
 import { MediaPicker } from "./media.tsx";
 import { Avatars, capital, errorText, FileImage, humanize, labelField, labelOf, type Row, useLiveQuery, useNow, useStudio, MEMBER } from "./shared.tsx";
@@ -31,7 +32,7 @@ export function FieldEditor(props: FieldProps) {
   const Custom = inputFor(extension, type, name, def);
   let input;
   if (Custom) input = <CustomField {...props} input={Custom} />;
-  else if (def.kind === "richText") input = <RichTextField {...props} />;
+  else if (def.kind === "richText") input = def.collaborative ? <CollaborativeRichText {...props} /> : <RichTextField {...props} />;
   else if (def.kind === "reference") input = <ReferenceField {...props} />;
   else if (def.kind === "image") input = <ImageField {...props} />;
   else if (def.kind === "boolean") input = <BooleanField {...props} />;

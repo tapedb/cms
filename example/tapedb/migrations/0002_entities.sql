@@ -20,8 +20,7 @@ CREATE TABLE IF NOT EXISTS "author_draft" (
   "name" TEXT,
   "portrait" TEXT,
   "bio" TEXT,
-  "bio_locked_by" TEXT,
-  "bio_locked_until" REAL,
+  "bio_collab" TEXT,
   "document_id" TEXT REFERENCES "author"("id") ON DELETE CASCADE,
   "draft_of" TEXT,
   "edited_by" TEXT

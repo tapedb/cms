@@ -5,7 +5,8 @@ export const content = defineContent({
   author: {
     name: field.string({ required: true, max: 80 }),
     portrait: field.image(),
-    bio: field.richText(),
+    // Several people can write a bio at once; their changes merge as they type.
+    bio: field.richText({ collaborative: true }),
   },
   post: {
     title: field.string({ required: true, max: 120 }),

@@ -260,7 +260,7 @@ export async function importContent(db: any, content: Content, records: ImportRe
     } else report.updated++;
     await cms.draft(p.r.type, p.id);
     // Locked rich-text fields take their lock for the write, as an editor's would.
-    const locked = Object.entries(types[p.r.type]!).filter(([name, def]) => def.kind === "richText" && def.lock !== false && name in p.values).map(([name]) => name);
+    const locked = Object.entries(types[p.r.type]!).filter(([name, def]) => def.kind === "richText" && def.lock !== false && !def.collaborative && name in p.values).map(([name]) => name);
     for (const name of locked) await cms.lock(p.r.type, p.id, name);
     await cms.edit(p.r.type, p.id, p.values);
     for (const name of locked) await cms.unlock(p.r.type, p.id, name);
