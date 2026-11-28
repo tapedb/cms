@@ -104,6 +104,8 @@ test("tapedb cms import imports a file", () => {
     const out = execFileSync("npx", ["--no-install", "tapedb-cli", "cms", "import", file, "--url", URL, "--workspace", ws, "--dev", "importer", "--publish"], {
       encoding: "utf8",
       cwd: new globalThis.URL("../example", import.meta.url).pathname,
+      // A deployment's development claim route answers only with this run's token.
+      env: { ...process.env, ...(process.env.CMS_DEV_TOKEN ? { TAPEDB_DEV_CLAIMS_TOKEN: process.env.CMS_DEV_TOKEN } : {}) },
     });
     assert.match(out, /imported 3: 3 created, 0 updated, 3 published, 0 images uploaded/);
     assert.equal(parseRecords(JSON.stringify(records)).length, 3);

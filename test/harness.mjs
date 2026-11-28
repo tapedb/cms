@@ -72,12 +72,15 @@ export const dataset = () => randomUUID();
 
 /** Resolves with the error a refused write raises, or fails when it lands. */
 export async function refused(write) {
+  let result;
   try {
-    await write;
+    result = await write;
   } catch (error) {
     return error;
   }
-  throw new Error("the write landed; it should have been refused");
+  // A write the server never answered resolves as queued (offline): that is the network, not a verdict.
+  const queued = [result].flat().some((r) => r?.status === "queued" || r?.queued === true);
+  throw new Error(queued ? "the write was queued, not answered: the server was unreachable" : "the write landed; it should have been refused");
 }
 
 export const doc = (text) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });

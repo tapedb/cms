@@ -39,7 +39,8 @@ test("a contributor shares a draft; anyone with the link reads it, and only it",
   assert.equal(made.status, 200);
   const { url, token, expiresAt } = await made.json();
   assert.ok(url.endsWith(`/cms/share?t=${token}`));
-  assert.ok(expiresAt > Date.now() + 3500_000 && expiresAt <= Date.now() + 3600_000);
+  // An hour from the Worker's clock, which may differ from this machine's by some seconds.
+  assert.ok(Math.abs(expiresAt - (Date.now() + 3600_000)) < 60_000, `expires ${expiresAt - Date.now()} ms from now`);
 
   const page = await fetch(url);
   assert.equal(page.status, 200);
