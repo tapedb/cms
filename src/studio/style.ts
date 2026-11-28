@@ -61,6 +61,28 @@ input, select {
   border: 1px solid var(--line-strong); background: var(--card); color: var(--text);
   transition: border-color 150ms var(--ease);
 }
+textarea {
+  font: 400 14px/22px var(--ui); width: 100%; padding: 8px 12px; border-radius: var(--control); resize: vertical; display: block;
+  border: 1px solid var(--line-strong); background: var(--card); color: var(--text); transition: border-color 150ms var(--ease);
+}
+textarea.json { font: 13px/20px var(--mono); }
+textarea:hover:not(:disabled) { border-color: var(--text-3); }
+textarea:disabled { background: transparent; border-color: var(--line); color: var(--text-2); }
+input[type="date"], input[type="datetime-local"] { width: auto; min-width: 220px; }
+.field-description { margin: -4px 0 8px; color: var(--text-3); font-size: 13px; }
+.switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text-2); }
+.switch.disabled { cursor: default; opacity: 0.7; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch .track { width: 36px; height: 20px; border-radius: 10px; background: var(--line-strong); position: relative; transition: background-color 150ms var(--ease); }
+.switch .thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,0.2); transition: transform 200ms var(--ease); }
+.switch input:checked + .track { background: var(--accent); }
+.switch input:checked + .track .thumb { transform: translateX(16px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.workspaces { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.workspaces button { width: 100%; height: auto; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; font-weight: 400; }
+.ws-id { font: 12px/16px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader.custom { font: inherit; }
+.panel-body { padding: 12px 16px 16px; }
 input:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--text-3); }
 input:disabled, select:disabled { background: transparent; border-color: var(--line); color: var(--text-2); }
 

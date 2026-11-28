@@ -8,7 +8,7 @@ type Filter = "all" | "draft" | "changes" | "published";
 export const kindOf = (e: Entry): Exclude<Filter, "all"> => (e.doc.publishedAt == null ? "draft" : e.draft ? "changes" : "published");
 
 export function DocumentList({ type, selected }: { type: string; selected?: string }) {
-  const { cms, types, role, go, peers } = useStudio();
+  const { cms, types, role, go, peers, nameOf } = useStudio();
   const fields = types[type];
   const entries = useDocuments(type);
   const [query, setQuery] = useState("");
@@ -103,7 +103,7 @@ export function DocumentList({ type, selected }: { type: string; selected?: stri
           {shown.map((e) => {
             const label = labelOf(fields, e.current);
             const excerpt = excerptOf(fields, e.current);
-            const editor = e.draft?.editedBy;
+            const editor = e.draft?.editedBy ? nameOf(e.draft.editedBy) : undefined;
             const here = peers.filter((p) => !p.isSelf && p.doc === e.doc.id).map((p) => p.name);
             return (
               <li key={e.doc.id} className={e.doc.id === selected ? "selected" : ""} onClick={() => go({ view: "type", type, doc: e.doc.id })}>

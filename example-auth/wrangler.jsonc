@@ -1,0 +1,18 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "tapedb-cms-example-auth",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-26",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "vars": { "ENVIRONMENT": "development", "EMAIL_FROM": "cms@example.com" },
+  "durable_objects": {
+    "bindings": [{ "name": "WORKSPACE", "class_name": "WorkspaceRoom" }, { "name": "AUTH", "class_name": "AuthRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkspaceRoom", "AuthRoom"] }],
+  "send_email": [{ "name": "EMAIL" }],
+  "r2_buckets": [
+    { "binding": "DATA", "bucket_name": "tapedb-cms-example-auth-data" },
+    { "binding": "FILES", "bucket_name": "tapedb-cms-example-auth-files" }
+  ]
+}

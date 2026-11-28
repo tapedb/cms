@@ -28,9 +28,9 @@ test("each content type compiles to a document model and a draft model", async (
   const { data } = await res.json();
   const names = data.namespaces.map((n) => n.apiName).sort();
   const perType = (t) => [t, `${t}Draft`, `${t}Revision`, `${t}Version`];
-  assert.deepEqual(names, [...perType("author"), "cmsRelease", ...perType("note"), ...perType("post")].sort());
+  assert.deepEqual(names, [...perType("author"), "cmsPerson", "cmsRelease", ...perType("note"), ...perType("post")].sort());
   const post = data.namespaces.find((n) => n.apiName === "post");
-  assert.deepEqual(Object.keys(post.attributes).sort(), ["authorId", "body", "cover", "publishedAt", "relatedRef", "rev", "slug", "summary", "title"].sort());
+  assert.deepEqual(Object.keys(post.attributes).sort(), ["accent", "authorId", "body", "cover", "featured", "publishOn", "publishedAt", "relatedRef", "rev", "section", "slug", "summary", "title"].sort());
   assert.equal(post.attributes.slug.unique, true);
   const draft = data.namespaces.find((n) => n.apiName === "postDraft");
   assert.ok("bodyLockedBy" in draft.attributes && "bodyLockedUntil" in draft.attributes);
@@ -122,7 +122,9 @@ test("an additive change to a content type generates a migration with no data-lo
     const app = join(dir, "example");
     const schemaPath = join(app, "tapedb.schema.ts");
     const original = readFileSync(schemaPath, "utf8");
-    writeFileSync(schemaPath, original.replace('summary: field.string({ max: 280 }),', 'summary: field.string({ max: 280 }),\n    subtitle: field.string({ max: 120 }),'));
+    const anchor = "    body: field.richText({ required: true }),";
+    assert.ok(original.includes(anchor));
+    writeFileSync(schemaPath, original.replace(anchor, `    subtitle: field.string({ max: 120 }),\n${anchor}`));
     const run = (args) => execFileSync("npx", ["--no-install", "tapedb-cli", ...args], { cwd: app, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     run(["migrate", "dev", "--name", "add_subtitle"]);
     const file = readdirSync(join(app, "tapedb", "migrations")).find((f) => f.includes("add_subtitle"));
@@ -167,4 +169,49 @@ test("an image field holds a file path, an optional description and a focal poin
   await refused(db.cms.edit("post", id, { cover: { path: "public/media/a.png", x: -1 } }));
   await db.cms.edit("post", id, { cover: { path: "public/media/a.png", alt: "A harbour", x: 0.3, y: 0.6 } });
   assert.equal((await db.postDraft.findUnique({ where: { id: draftId(id) } })).cover.alt, "A harbour");
+});
+
+test("boolean, select, date and JSON fields validate their values", async () => {
+  const { validate } = await import("../src/content.ts");
+  const fields = {
+    on: { kind: "boolean" },
+    pick: { kind: "select", options: ["a", "b"] },
+    day: { kind: "date" },
+    at: { kind: "date", time: true },
+    any: { kind: "json" },
+  };
+  assert.deepEqual(validate(fields, { on: true, pick: "b", day: "2026-11-28", at: "2026-11-28T09:30:00.000Z", any: { x: [1] } }, true), []);
+  assert.deepEqual(validate(fields, { on: "yes", pick: "c", day: "28-11-2026", at: "2026-11-28 09:30" }, true), [
+    "on: not true or false",
+    "pick: not one of a, b",
+    "day: not a date",
+    "at: not a date and time",
+  ]);
+
+  const db = person(dataset(), "ed", "editor");
+  const id = await db.cms.create("post", { title: "Fields" });
+  await db.cms.edit("post", id, { featured: true, section: "Features", publishOn: "2026-12-01" });
+  await refused(db.cms.edit("post", id, { section: "Sport" }));
+  await refused(db.cms.edit("post", id, { featured: "yes" }));
+  const draft = await db.postDraft.findUnique({ where: { id: draftId(id) } });
+  assert.equal(draft.featured, true);
+  assert.equal(draft.section, "Features");
+});
+
+test("each person records their own display name, and only their own", async () => {
+  const ws = dataset();
+  const ana = person(ws, "ana-id", "editor");
+  const ben = person(ws, "ben-id", "member");
+  const rita = person(ws, "rita-id", "user");
+  await ana.cms.introduce("Ana Lima");
+  await ana.cms.introduce("Ana Lima");
+  await ben.cms.introduce("Ben Okafor");
+  await ana.cms.introduce("Ana P. Lima");
+  const people = await ben.cmsPerson.findMany({ orderBy: { sub: "asc" } });
+  assert.deepEqual(people.map((p) => [p.sub, p.name]), [["ana-id", "Ana P. Lima"], ["ben-id", "Ben Okafor"]]);
+  const anas = people[0];
+  await refused(ben.cmsPerson.update({ where: { id: anas.id }, data: { name: "Not Ana" } }));
+  await refused(ben.cmsPerson.create({ data: { sub: "ana-id", name: "Impostor" } }));
+  await refused(rita.cmsPerson.create({ data: { sub: "rita-id", name: "Rita" } }));
+  await refused(rita.cmsPerson.findMany({}));
 });

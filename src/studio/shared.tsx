@@ -2,6 +2,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { column, type ContentTypes, draftId, type FieldDef } from "../content.ts";
 import type { Cms } from "../client.ts";
+import type { StudioExtension } from "./extend.tsx";
 
 export type Row = Record<string, any>;
 export type Db = any;
@@ -14,8 +15,13 @@ export interface StudioContext {
   cms: Cms;
   types: ContentTypes;
   sub: string;
+  /** The signed-in person's display name. */
+  name: string;
+  /** A display name for a subject id (an editor, a lock holder, an uploader). */
+  nameOf: (sub: string | null | undefined) => string;
   role: number;
   peers: Peer[];
+  extension: StudioExtension;
   setPresence: (where: Partial<PresenceState>) => void;
   go: (route: Route) => void;
   route: Route;
@@ -31,6 +37,7 @@ export interface Route {
 
 export interface PresenceState {
   name: string;
+  sub?: string;
   type?: string;
   doc?: string;
   field?: string;
@@ -187,7 +194,9 @@ export function toneOf(name: string) {
 
 export function Avatar({ name, size = 24, ring }: { name: string; size?: number; ring?: boolean }) {
   const initials = name
+    .replace(/@.*/, "")
     .split(/[\s._-]+/)
+    .filter((p) => /^\p{L}+$/u.test(p))
     .filter(Boolean)
     .slice(0, 2)
     .map((p) => p[0]!.toUpperCase())

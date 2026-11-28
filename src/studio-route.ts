@@ -10,11 +10,8 @@
  *   GET <path>/fonts/<file>     the typefaces
  *   GET <path>/brand/logo.svg   the brand's logo, when given as SVG markup
  *   GET <path>/brand/icon.svg   the brand's tab icon, when given as SVG markup
- *
- * `tokenPath`: a route of the app answering `GET ?workspace=<id>` with
- * `{ token, sub, role }` for the signed-in user. Without it the studio signs in
- * through TapeDB's development claim route, which answers only outside
- * production.
+ *   GET <path>/extension.js     the app's studio extension (cms.studio.tsx), when given
+ *   GET <path>/extension.css    its stylesheet
  */
 import { type Asset, asset, type BrandClient, brandCss, checkBrand, origins, type StudioBrand } from "./brand.ts";
 import type { ContentTypes } from "./content.ts";
@@ -24,11 +21,33 @@ import { STUDIO_CSS } from "./studio/style.ts";
 
 export type { StudioBrand } from "./brand.ts";
 
+/** The built extension, as `tapedb-cms studio build` writes it to cms-studio.gen.ts. */
+export interface StudioExtensionBundle {
+  javascript: string;
+  css?: string;
+}
+
+/**
+ * How people sign in:
+ * - "tapedb": TapeDB's built-in auth. Signed-out people go to `/auth` (TapeDB's
+ *   page, or the app's tapedb.auth.tsx) and return; claims come from
+ *   `/_tapedb/claim` with each person's workspace role.
+ * - `{ tokenPath }`: the app's own route answering `GET ?workspace=<id>` with
+ *   `{ token, sub, role, name?, workspace? }` for the signed-in person.
+ * - "development": a name and a role, through TapeDB's development claim
+ *   route, which answers only outside production.
+ * - "auto" (default): "tapedb" when the Worker serves TapeDB's auth routes,
+ *   otherwise "development".
+ */
+export type StudioSignIn = "auto" | "tapedb" | "development" | { tokenPath: string };
+
 export interface StudioOptions {
   types: ContentTypes;
   /** Where the studio is served. Default "/cms". */
   path?: string;
-  tokenPath?: string;
+  signIn?: StudioSignIn;
+  /** The app's own inputs, previews and panels: `import { studioExtension } from "./cms-studio.gen"`. */
+  extension?: StudioExtensionBundle;
   /** The app's name, logo, colours and type. Default: tapedb's. */
   brand?: StudioBrand;
 }
@@ -79,7 +98,12 @@ export function withStudio(handler: Handler, options: StudioOptions): Handler {
     scheme: brand?.scheme ?? "system",
     poweredBy: brand?.poweredBy ?? true,
   };
-  const config = JSON.stringify({ types: options.types, tokenPath: options.tokenPath, brand: client }, (_key, value) =>
+  const signIn = options.signIn ?? "auto";
+  if (typeof signIn === "object" ? typeof signIn.tokenPath !== "string" || !signIn.tokenPath.startsWith("/") : !["auto", "tapedb", "development"].includes(signIn))
+    throw new TypeError('withStudio: signIn must be "auto", "tapedb", "development" or { tokenPath: "/…" }');
+  const extension = options.extension;
+  if (extension && typeof extension.javascript !== "string") throw new TypeError("withStudio: extension must be the bundle from cms-studio.gen.ts ({ javascript, css? })");
+  const config = JSON.stringify({ types: options.types, signIn, brand: client, extension: Boolean(extension) }, (_key, value) =>
     value instanceof RegExp ? { source: value.source, flags: value.flags } : value,
   );
   const title = brand?.name ? escape(brand.name) : "tapedb CMS";
@@ -93,7 +117,7 @@ export function withStudio(handler: Handler, options: StudioOptions): Handler {
 <title>${title}</title>
 <link rel="icon" href="${iconHref}">
 <link rel="stylesheet" href="${path}/studio.css">
-<style id="brand">${brandCss(brand)}</style>
+${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""}<style id="brand">${brandCss(brand)}</style>
 </head>
 <body>
 <div id="cms"></div>
@@ -123,19 +147,29 @@ export function withStudio(handler: Handler, options: StudioOptions): Handler {
         })
       : null;
 
+  // "auto" asks the wrapped Worker, in process, whether it serves TapeDB's auth.
+  let resolved: Promise<string> | null = signIn === "auto" ? null : Promise.resolve(JSON.stringify(signIn));
+  const resolveSignIn = (request: Request, env: any, ctx: any) =>
+    (resolved ??= Promise.resolve(handler.fetch(new Request(new URL("/api/auth/get-session", request.url)), env, ctx))
+      .then((r) => (r.ok && (r.headers.get("content-type") ?? "").includes("json") ? "tapedb" : "development"))
+      .catch(() => "development")
+      .then((mode) => JSON.stringify(mode)));
+
   return {
-    fetch(request, env, ctx) {
+    async fetch(request, env, ctx) {
       const url = new URL(request.url);
       if (request.method === "GET" && (url.pathname === path || url.pathname.startsWith(`${path}/`))) {
         const rest = url.pathname.slice(path.length);
+        if (rest === "/content.json") return new Response(config.replace('"signIn":"auto"', `"signIn":${await resolveSignIn(request, env, ctx)}`), { headers: { "content-type": "application/json; charset=utf-8" } });
         if (rest === "" || rest === "/") return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": csp } });
         if (rest === "/app.js") return new Response(STUDIO_JS, { headers: { "content-type": "text/javascript; charset=utf-8" } });
         if (rest === "/studio.css") return new Response(css, { headers: { "content-type": "text/css; charset=utf-8" } });
-        if (rest === "/content.json") return new Response(config, { headers: { "content-type": "application/json; charset=utf-8" } });
         if (rest.startsWith("/fonts/")) {
           const bytes = font(rest.slice(7));
           if (bytes) return new Response(bytes, { headers: { "content-type": "font/woff2", "cache-control": "public, max-age=31536000, immutable" } });
         }
+        if (rest === "/extension.js" && extension) return new Response(extension.javascript, { headers: { "content-type": "text/javascript; charset=utf-8" } });
+        if (rest === "/extension.css" && extension?.css) return new Response(extension.css, { headers: { "content-type": "text/css; charset=utf-8" } });
         if (rest === "/brand/logo.svg") return svg(logo) ?? new Response("Not found", { status: 404 });
         if (rest === "/brand/icon.svg") return svg(icon) ?? new Response("Not found", { status: 404 });
       }

@@ -118,6 +118,14 @@ export function createCms(db: Db, content: Content, options: CmsOptions) {
       ]);
     },
 
+    /** Records the signed-in person's display name, once per name change. */
+    async introduce(name: string) {
+      const existing = await db.cmsPerson.findFirst({ where: { sub: options.sub } });
+      if (!existing) return db.cmsPerson.create({ data: { sub: options.sub, name } });
+      if (existing.name !== name) return db.cmsPerson.update({ where: { id: existing.id }, data: { name } });
+      return existing;
+    },
+
     releases: {
       async create(name: string) {
         const releaseId = newId();

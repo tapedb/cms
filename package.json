@@ -21,6 +21,10 @@
     "./worker": {
       "types": "./dist/worker.d.ts",
       "import": "./dist/worker.js"
+    },
+    "./studio": {
+      "types": "./dist/studio.d.ts",
+      "import": "./dist/studio.js"
     }
   },
   "files": [
@@ -34,15 +38,18 @@
   "scripts": {
     "build": "node scripts/build-studio.mjs && tsup",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.studio.json",
-    "pretest": "cd example && node ../scripts/dev-vars.mjs TAPEDB_CLAIM_SECRET TAPEDB_KEY_SECRET",
+    "pretest": "cd example && node ../scripts/dev-vars.mjs TAPEDB_CLAIM_SECRET TAPEDB_KEY_SECRET && node ../src/cli.ts studio build",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
     "test:deployed": "node scripts/deployed.mjs",
     "verify": "npm run typecheck && npm test && npm run build",
-    "dev": "cd example && tapedb dev",
-    "build:studio": "node scripts/build-studio.mjs"
+    "dev": "cd example && node ../src/cli.ts studio build && tapedb dev",
+    "build:studio": "node scripts/build-studio.mjs",
+    "dev:auth": "cd example-auth && node ../scripts/dev-vars.mjs TAPEDB_CLAIM_SECRET TAPEDB_KEY_SECRET BETTER_AUTH_SECRET && tapedb auth build && tapedb dev --port 8794"
   },
   "peerDependencies": {
-    "@tapedb/tapedb": "^0.4.2"
+    "@tapedb/tapedb": "^0.4.2",
+    "esbuild": ">=0.25",
+    "react": "^19"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261127.1",
@@ -58,6 +65,7 @@
     "@types/node": "^22.10.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "better-auth": "^1.7.28",
     "esbuild": "^0.28.2",
     "lucide-react": "^1.82.0",
     "react": "^19.3.1",
@@ -65,5 +73,16 @@
     "tsup": "^9.0.0",
     "typescript": "^5.9.0",
     "wrangler": "^4.168.0"
+  },
+  "bin": {
+    "tapedb-cms": "./dist/cli.js"
+  },
+  "peerDependenciesMeta": {
+    "esbuild": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
   }
 }

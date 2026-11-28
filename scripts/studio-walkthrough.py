@@ -105,7 +105,10 @@ with sync_playwright() as p:
     alex.fill(f"{field('title')} input", "Hello, World")
     alex.wait_for_timeout(800)
     alex.click(f"{field('slug')} button:has-text('From title')")
-    alex.fill(f"{field('summary')} input", "Notes from the first week of the studio.")
+    alex.fill(f"{field('summary')} textarea", "Notes from the first week of the studio.")
+    alex.select_option(f"{field('section')} select", "Features")
+    alex.click(f"{field('featured')} .switch")
+    alex.fill(f"{field('publishOn')} input", "2026-12-01")
     alex.click(f"{field('cover')} .image-empty")
     alex.wait_for_selector(".picker .media-pick img")
     alex.click(".picker .media-pick")
@@ -212,12 +215,33 @@ with sync_playwright() as p:
     checks["newsroomPowered"] = nora.inner_text("nav .powered")
     checks["newsroomAccent"] = nora.evaluate("getComputedStyle(document.querySelector('.actions .primary')).backgroundColor")
     checks["newsroomLogo"] = nora.evaluate("document.querySelector('.brand-logo').naturalWidth")
+    checks["accentLabel"] = nora.inner_text(f"{field('accent')} .field-label .name")
+    if nora.locator(".actions button:has-text('Edit')").count():
+        nora.click(".actions button:has-text('Edit')")
+    nora.wait_for_selector(f"{field('accent')} .nw-swatch:not([disabled])")
+    nora.click(f"{field('accent')} .nw-swatch[aria-label='#5b3fa6']")
+    nora.wait_for_timeout(1200)
+    checks["accentCode"] = nora.inner_text(f"{field('accent')} code")
     nora.screenshot(path=f"{out}/11-newsroom-document.png")
+    nora.keyboard.press(f"{mod}+.")
+    nora.wait_for_selector(".preview .nw-article h1")
+    checks["nwPreview"] = nora.text_content(".preview .nw-article")
+    checks["nwAccent"] = nora.evaluate("getComputedStyle(document.querySelector('.nw-flag')).backgroundColor")
+    nora.screenshot(path=f"{out}/12-newsroom-preview.png")
+    nora.click("nav .type:has-text('Home')")
+    nora.wait_for_selector(".panel:has-text('Content health') .panel-body")
+    nora.wait_for_selector(".panel:has-text('Content health') .nw-muted:not(:has-text('Checking')), .panel:has-text('Content health') .nw-health")
+    checks["nwHealth"] = nora.inner_text(".panel:has-text('Content health') .panel-body")
+    nora.screenshot(path=f"{out}/13-newsroom-home.png")
+    # /cms has no extension: the same field falls back to a text input.
+    alex.click("nav .type:has-text('Post')")
+    alex.click(".list li:has-text('Hello again, World')")
+    alex.wait_for_selector(f"{field('accent')} input[type=text]")
     b.close()
 
 print(json.dumps({**checks, "errors": logs}, indent=1))
 assert checks["mediaName"] == "harbour-at-dusk.png", checks["mediaName"]
-assert "Alex is editing" in checks["lockNote"], checks["lockNote"]
+assert "alex is editing" in checks["lockNote"], checks["lockNote"]
 assert "First post from the studio." in checks["beaBody"]
 assert "left: 72%" in checks["focal"] and "top: 35%" in checks["focal"], checks["focal"]
 assert checks["firstPublishTitle"] == "First publish"
@@ -237,4 +261,9 @@ assert checks["newsroomBrand"] == "Northwind Newsroom" and checks["newsroomTitle
 assert checks["newsroomPowered"] == "Built on tapedb"
 assert checks["newsroomAccent"] in ("rgb(15, 107, 115)", "rgb(92, 196, 201)"), checks["newsroomAccent"]
 assert checks["newsroomLogo"] > 0
+assert checks["accentLabel"] == "Accent colour"
+assert checks["accentCode"] == "#5b3fa6", checks["accentCode"]
+assert "Featured" in checks["nwPreview"] and "FEATURES" in checks["nwPreview"].upper() and "Hello again, World" in checks["nwPreview"], checks["nwPreview"]
+assert checks["nwAccent"] == "rgb(91, 63, 166)", checks["nwAccent"]
+assert "Every published post" in checks["nwHealth"] or "Hello" in checks["nwHealth"], checks["nwHealth"]
 print("studio walkthrough: ok")

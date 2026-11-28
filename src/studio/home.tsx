@@ -22,7 +22,7 @@ function useRecentRevisions(typeNames: string[]) {
 }
 
 export function Home() {
-  const { types, role, sub, go, peers } = useStudio();
+  const { types, role, sub, name, nameOf, go, peers, extension } = useStudio();
   const typeNames = Object.keys(types);
   const all = useEverything(typeNames);
   const recent = useRecentRevisions(typeNames);
@@ -42,7 +42,7 @@ export function Home() {
       <header className="page-header">
         <div>
           <h1 className="page-title">
-            {greeting}, {capital(sub)}
+            {greeting}, {capital(name.split(/\s+/)[0] ?? name)}
           </h1>
           <p className="page-sub">
             {role >= EDITOR
@@ -98,7 +98,7 @@ export function Home() {
                         <span className={label ? "label" : "label untitled"}>{label || "Untitled"}</span>
                         <span className="row-sub">
                           {capital(type)} · {kindOf(e) === "changes" ? `changes to r${e.doc.rev}` : "new"}
-                          {e.draft?.editedBy ? ` · ${e.draft.editedBy}` : ""}, {ago(e.touched, now)}
+                          {e.draft?.editedBy ? ` · ${nameOf(e.draft.editedBy)}` : ""}, {ago(e.touched, now)}
                         </span>
                       </span>
                       <ArrowRight size={16} strokeWidth={1.5} className="go" />
@@ -127,7 +127,7 @@ export function Home() {
                     <span className="row-main">
                       <span className={label ? "label" : "label untitled"}>{label || "Untitled"}</span>
                       <span className="row-sub">
-                        {r.publishedAt == null ? "Unpublished" : "Published"} by {r.by}, {ago(r.createdAt, now)}
+                        {r.publishedAt == null ? "Unpublished" : "Published"} by {nameOf(r.by)}, {ago(r.createdAt, now)}
                       </span>
                     </span>
                   </li>
@@ -144,9 +144,9 @@ export function Home() {
           </header>
           <ul className="rows">
             <li className="static">
-              <Avatar name={sub} size={24} />
+              <Avatar name={name} size={24} />
               <span className="row-main">
-                <span className="label">{sub}</span>
+                <span className="label">{name}</span>
                 <span className="row-sub">You</span>
               </span>
             </li>
@@ -176,6 +176,17 @@ export function Home() {
             })}
           </ul>
         </section>
+
+        {(extension.panels ?? []).map(({ title, component: Panel }, i) => (
+          <section key={`x${i}`} className="panel">
+            <header>
+              <span>{title}</span>
+            </header>
+            <div className="panel-body">
+              <Panel />
+            </div>
+          </section>
+        ))}
 
         {role >= MEMBER && mine.length > 0 && role >= EDITOR && (
           <section className="panel">

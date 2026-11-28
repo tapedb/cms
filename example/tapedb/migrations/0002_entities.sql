@@ -75,6 +75,10 @@ CREATE TABLE IF NOT EXISTS "post" (
   "body" TEXT,
   "author_id" TEXT REFERENCES "author"("id") ON DELETE RESTRICT,
   "related_ref" TEXT,
+  "section" TEXT,
+  "featured" INTEGER,
+  "publish_on" TEXT,
+  "accent" TEXT,
   "rev" REAL DEFAULT 0,
   "published_at" REAL
 );
@@ -84,6 +88,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS "post_slug_idx" ON "post" ("slug");
 CREATE INDEX IF NOT EXISTS "post_author_id_idx" ON "post" ("author_id");
 
 CREATE INDEX IF NOT EXISTS "post_related_ref_idx" ON "post" ("related_ref");
+
+CREATE INDEX IF NOT EXISTS "post_section_idx" ON "post" ("section");
+
+CREATE INDEX IF NOT EXISTS "post_publish_on_idx" ON "post" ("publish_on");
 
 CREATE INDEX IF NOT EXISTS "post_published_at_idx" ON "post" ("published_at");
 
@@ -101,6 +109,10 @@ CREATE TABLE IF NOT EXISTS "post_draft" (
   "body_locked_until" REAL,
   "author_id" TEXT REFERENCES "author"("id") ON DELETE RESTRICT,
   "related_ref" TEXT,
+  "section" TEXT,
+  "featured" INTEGER,
+  "publish_on" TEXT,
+  "accent" TEXT,
   "document_id" TEXT REFERENCES "post"("id") ON DELETE CASCADE,
   "draft_of" TEXT,
   "edited_by" TEXT
@@ -111,6 +123,10 @@ CREATE INDEX IF NOT EXISTS "post_draft_slug_idx" ON "post_draft" ("slug");
 CREATE INDEX IF NOT EXISTS "post_draft_author_id_idx" ON "post_draft" ("author_id");
 
 CREATE INDEX IF NOT EXISTS "post_draft_related_ref_idx" ON "post_draft" ("related_ref");
+
+CREATE INDEX IF NOT EXISTS "post_draft_section_idx" ON "post_draft" ("section");
+
+CREATE INDEX IF NOT EXISTS "post_draft_publish_on_idx" ON "post_draft" ("publish_on");
 
 CREATE INDEX IF NOT EXISTS "post_draft_document_id_idx" ON "post_draft" ("document_id");
 
@@ -144,6 +160,10 @@ CREATE TABLE IF NOT EXISTS "post_version" (
   "body" TEXT,
   "author_id" TEXT REFERENCES "author"("id") ON DELETE RESTRICT,
   "related_ref" TEXT,
+  "section" TEXT,
+  "featured" INTEGER,
+  "publish_on" TEXT,
+  "accent" TEXT,
   "release_id" TEXT REFERENCES "cms_release"("id") ON DELETE CASCADE,
   "document_id" TEXT REFERENCES "post"("id") ON DELETE CASCADE
 );
@@ -153,6 +173,10 @@ CREATE INDEX IF NOT EXISTS "post_version_slug_idx" ON "post_version" ("slug");
 CREATE INDEX IF NOT EXISTS "post_version_author_id_idx" ON "post_version" ("author_id");
 
 CREATE INDEX IF NOT EXISTS "post_version_related_ref_idx" ON "post_version" ("related_ref");
+
+CREATE INDEX IF NOT EXISTS "post_version_section_idx" ON "post_version" ("section");
+
+CREATE INDEX IF NOT EXISTS "post_version_publish_on_idx" ON "post_version" ("publish_on");
 
 CREATE INDEX IF NOT EXISTS "post_version_release_id_idx" ON "post_version" ("release_id");
 
@@ -226,3 +250,14 @@ CREATE TABLE IF NOT EXISTS "cms_release" (
 );
 
 CREATE INDEX IF NOT EXISTS "cms_release_state_idx" ON "cms_release" ("state");
+
+CREATE TABLE IF NOT EXISTS "cms_person" (
+  "id" TEXT PRIMARY KEY NOT NULL,
+  "created_at" INTEGER NOT NULL,
+  "updated_at" INTEGER NOT NULL,
+  "updated_seq" INTEGER NOT NULL DEFAULT 0,
+  "sub" TEXT,
+  "name" TEXT
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "cms_person_sub_idx" ON "cms_person" ("sub");

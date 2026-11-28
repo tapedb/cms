@@ -14,16 +14,21 @@ import { DocumentEditor } from "./document.tsx";
 import { Home, useEverything } from "./home.tsx";
 import { DocumentList } from "./list.tsx";
 import { MediaLibrary } from "./media.tsx";
-import { Avatar, capital, type Db, excerptOf, Keycap, labelOf, MEMBER, type Peer, type PresenceState, roleName, type Route, Studio as StudioCtx, useFileCache, useStudio } from "./shared.tsx";
+import type { StudioExtension } from "./extend.tsx";
+import { Avatar, capital, type Db, excerptOf, Keycap, labelOf, MEMBER, type Peer, type Row, useLiveQuery, type PresenceState, roleName, type Route, Studio as StudioCtx, useFileCache, useStudio } from "./shared.tsx";
 
 export interface StudioProps {
   db: Db;
   cms: Cms;
   types: ContentTypes;
   sub: string;
+  name: string;
   role: number;
   brand: BrandClient;
+  extension: StudioExtension;
   onSignOut?: () => void;
+  /** "Sign out", or "Switch" for development sign-in. */
+  signOutLabel?: string;
 }
 
 function readRoute(typeNames: string[]): Route {
@@ -48,10 +53,10 @@ function writeRoute(route: Route) {
 }
 
 /** One presence room for the studio: who is here, and which document and field each person is in. */
-function usePresenceRoom(db: Db, sub: string) {
+function usePresenceRoom(db: Db, sub: string, name: string) {
   const [room] = useState(() => db.$presence("studio"));
   const [peers, setPeers] = useState<Peer[]>([]);
-  const state = useRef<PresenceState>({ name: sub });
+  const state = useRef<PresenceState>({ name, sub });
   useEffect(() => {
     room.set(state.current);
     const stop = room.subscribe(
@@ -70,20 +75,34 @@ function usePresenceRoom(db: Db, sub: string) {
   }, [room]);
   const setPresence = useCallback(
     (where: Partial<PresenceState>) => {
-      state.current = { ...state.current, ...where, name: sub };
+      state.current = { ...state.current, ...where, name, sub };
       for (const k of Object.keys(state.current) as (keyof PresenceState)[]) if (state.current[k] === undefined) delete state.current[k];
       room.set(state.current);
     },
-    [room, sub],
+    [room, sub, name],
   );
   return { peers, setPresence };
 }
 
-export function Studio({ db, cms, types, sub, role, brand, onSignOut }: StudioProps) {
+export function Studio({ db, cms, types, sub, name, role, brand, extension, onSignOut, signOutLabel = "Sign out" }: StudioProps) {
   const typeNames = Object.keys(types);
   const [route, setRoute] = useState(() => readRoute(typeNames));
   const [palette, setPalette] = useState(false);
-  const { peers, setPresence } = usePresenceRoom(db, sub);
+  const { peers, setPresence } = usePresenceRoom(db, sub, name);
+  const people = useLiveQuery<Row[]>(role >= MEMBER ? () => db.cmsPerson.findMany({}) : null, `people:${role}`, []);
+  // Record this person's display name once the list of names has loaded, if it is missing or old.
+  const introduced = useRef(false);
+  useEffect(() => {
+    if (introduced.current || role < MEMBER || people === undefined) return;
+    introduced.current = true;
+    if (!people.some((p) => p.sub === sub && p.name === name)) cms.introduce(name).catch(() => {});
+  }, [people]);
+  const nameOf = useMemo(() => {
+    const map = new Map<string, string>((people ?? []).map((p) => [p.sub, p.name]));
+    for (const p of peers) if (p.sub) map.set(p.sub, p.name);
+    map.set(sub, name);
+    return (s: string | null | undefined) => (s ? (map.get(s) ?? s) : "");
+  }, [people, peers, sub, name]);
   const files = useFileCache(db);
 
   useEffect(() => {
@@ -111,7 +130,7 @@ export function Studio({ db, cms, types, sub, role, brand, onSignOut }: StudioPr
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const ctx = useMemo(() => ({ db, cms, types, sub, role, peers, setPresence, go, route, files }), [db, cms, types, sub, role, peers, setPresence, go, route, files]);
+  const ctx = useMemo(() => ({ db, cms, types, sub, name, nameOf, role, peers, extension, setPresence, go, route, files }), [db, cms, types, sub, name, nameOf, role, peers, extension, setPresence, go, route, files]);
   const ico = { size: 16, strokeWidth: 1.5 };
   const shell = route.view === "type" ? (route.preview && route.doc ? "studio focus" : "studio three") : "studio two";
   const busyTypes = new Map<string, number>();
@@ -145,14 +164,14 @@ export function Studio({ db, cms, types, sub, role, brand, onSignOut }: StudioPr
             Media
           </button>
           <div className="who">
-            <Avatar name={sub} size={28} />
+            <Avatar name={name} size={28} />
             <div className="who-text">
-              <div className="who-name">{sub}</div>
+              <div className="who-name">{name}</div>
               <div className="who-role">{roleName(role)}</div>
             </div>
             {onSignOut && (
               <button className="quiet" onClick={onSignOut}>
-                Switch
+                {signOutLabel}
               </button>
             )}
           </div>

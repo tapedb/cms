@@ -30,7 +30,7 @@ import {
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 export function DocumentEditor({ type, id, preview }: { type: string; id: string; preview: boolean }) {
-  const { cms, types, role, peers, go, setPresence } = useStudio();
+  const { cms, types, role, peers, go, setPresence, nameOf } = useStudio();
   const fields = types[type];
   const { doc, draft } = useDocument(type, id);
   const [busy, setBusy] = useState<string>();
@@ -95,7 +95,7 @@ export function DocumentEditor({ type, id, preview }: { type: string; id: string
             <Status doc={doc} draft={draft} long />
             {draft?.editedBy && (
               <span className="edited">
-                Edited by {draft.editedBy}, {ago(draft.updatedAt)}
+                Edited by {nameOf(draft.editedBy)}, {ago(draft.updatedAt)}
               </span>
             )}
             {busy && <span className="rev"> · {busy}</span>}
@@ -175,7 +175,7 @@ export function DocumentEditor({ type, id, preview }: { type: string; id: string
 }
 
 function Revisions(props: { type: string; id: string; canRestore: boolean; onError: (e: string) => void; onClose: () => void }) {
-  const { db, cms } = useStudio();
+  const { db, cms, nameOf } = useStudio();
   const { type, id, canRestore, onError, onClose } = props;
   const revisions = useLiveQuery<Row[]>(() => db[`${type}Revision`].findMany({ where: { documentId: id }, orderBy: { rev: "desc" } }), `rev:${type}:${id}`, []);
   return (
@@ -197,7 +197,7 @@ function Revisions(props: { type: string; id: string; canRestore: boolean; onErr
               <span className="rev stamp">r{r.rev}</span>
               <span className="state">
                 <span className={r.publishedAt == null ? "dot" : "dot published"} />
-                {r.publishedAt == null ? "Unpublished" : "Published"} by {r.by}
+                {r.publishedAt == null ? "Unpublished" : "Published"} by {nameOf(r.by)}
               </span>
               <span className="rev">{stamp(r.publishedAt ?? r.createdAt)}</span>
               {canRestore && (
@@ -239,7 +239,7 @@ function Proof({ pieces }: { pieces: Piece[] }) {
 }
 
 function ReviewSheet(props: { type: string; doc: Row; draft: Row; problems: string[]; busy: boolean; onClose: () => void; onPublish: () => void }) {
-  const { types, db } = useStudio();
+  const { types, db, nameOf } = useStudio();
   const { type, doc, draft, problems, busy, onClose, onPublish } = props;
   const fields = types[type];
   const published = doc.publishedAt != null;
@@ -312,7 +312,7 @@ function ReviewSheet(props: { type: string; doc: Row; draft: Row; problems: stri
             <div className="sheet-title">{published ? `Changes to r${doc.rev}` : "First publish"}</div>
             <div className="rev">
               {rows.length} {rows.length === 1 ? "field" : "fields"}
-              {draft.editedBy ? `, last edited by ${draft.editedBy} ${ago(draft.updatedAt)}` : ""}
+              {draft.editedBy ? `, last edited by ${nameOf(draft.editedBy)} ${ago(draft.updatedAt)}` : ""}
             </div>
           </div>
           <span className="spacer" />
@@ -349,7 +349,8 @@ function ReviewSheet(props: { type: string; doc: Row; draft: Row; problems: stri
 
 /** The document as a reader sees it: the draft, or the published revision. */
 function Preview({ type, doc, draft }: { type: string; doc: Row; draft: Row | null }) {
-  const { types, db, role } = useStudio();
+  const { types, db, role, extension } = useStudio();
+  const Custom = extension.previews?.[type];
   const fields = types[type];
   const published = doc.publishedAt != null;
   const [which, setWhich] = useState<"draft" | "published">(draft ? "draft" : "published");
@@ -402,6 +403,10 @@ function Preview({ type, doc, draft }: { type: string; doc: Row; draft: Row | nu
       </header>
       {which === "published" && !published ? (
         <div className="blank">Not published yet</div>
+      ) : Custom ? (
+        <article className="reader custom">
+          <Custom type={type} row={row} which={which === "draft" && draft ? "draft" : "published"} published={published ? doc : null} />
+        </article>
       ) : (
         <article className="reader">
           <div className="kicker">{capital(type)}</div>

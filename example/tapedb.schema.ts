@@ -11,10 +11,15 @@ export const content = defineContent({
     title: field.string({ required: true, max: 120 }),
     slug: field.slug({ required: true }),
     cover: field.image(),
-    summary: field.string({ max: 280 }),
+    summary: field.string({ max: 280, multiline: true, description: "One or two sentences for lists and link previews." }),
     body: field.richText({ required: true }),
     author: field.reference("author", { required: true }),
     related: field.reference("post", { weak: true }),
+    section: field.select(["News", "Features", "Opinion"]),
+    featured: field.boolean({ label: "Feature on the front page" }),
+    publishOn: field.date({ label: "Publish date" }),
+    // Stored as a string; the newsroom studio's extension gives it a colour picker.
+    accent: field.string({ pattern: /^#[0-9a-f]{6}$/, input: "colour", label: "Accent colour" }),
   },
   // A rich-text field without a lock: last write wins (the tests measure it).
   note: {

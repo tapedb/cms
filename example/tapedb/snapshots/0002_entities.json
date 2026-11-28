@@ -230,6 +230,30 @@
           "indexed": true,
           "unique": false
         },
+        "section": {
+          "type": "string",
+          "optional": true,
+          "indexed": true,
+          "unique": false
+        },
+        "featured": {
+          "type": "boolean",
+          "optional": true,
+          "indexed": false,
+          "unique": false
+        },
+        "publishOn": {
+          "type": "string",
+          "optional": true,
+          "indexed": true,
+          "unique": false
+        },
+        "accent": {
+          "type": "string",
+          "optional": true,
+          "indexed": false,
+          "unique": false
+        },
         "rev": {
           "type": "number",
           "optional": false,
@@ -305,6 +329,30 @@
           "type": "string",
           "optional": true,
           "indexed": true,
+          "unique": false
+        },
+        "section": {
+          "type": "string",
+          "optional": true,
+          "indexed": true,
+          "unique": false
+        },
+        "featured": {
+          "type": "boolean",
+          "optional": true,
+          "indexed": false,
+          "unique": false
+        },
+        "publishOn": {
+          "type": "string",
+          "optional": true,
+          "indexed": true,
+          "unique": false
+        },
+        "accent": {
+          "type": "string",
+          "optional": true,
+          "indexed": false,
           "unique": false
         },
         "documentId": {
@@ -420,6 +468,30 @@
           "type": "string",
           "optional": true,
           "indexed": true,
+          "unique": false
+        },
+        "section": {
+          "type": "string",
+          "optional": true,
+          "indexed": true,
+          "unique": false
+        },
+        "featured": {
+          "type": "boolean",
+          "optional": true,
+          "indexed": false,
+          "unique": false
+        },
+        "publishOn": {
+          "type": "string",
+          "optional": true,
+          "indexed": true,
+          "unique": false
+        },
+        "accent": {
+          "type": "string",
+          "optional": true,
+          "indexed": false,
           "unique": false
         },
         "releaseId": {
@@ -596,6 +668,23 @@
         "publishedAt": {
           "type": "number",
           "optional": true,
+          "indexed": false,
+          "unique": false
+        }
+      }
+    },
+    "cmsPerson": {
+      "table": "cms_person",
+      "attributes": {
+        "sub": {
+          "type": "string",
+          "optional": false,
+          "indexed": false,
+          "unique": true
+        },
+        "name": {
+          "type": "string",
+          "optional": false,
           "indexed": false,
           "unique": false
         }

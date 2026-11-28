@@ -27,7 +27,20 @@ export const content = defineContent({
 export default schema(content.models, { files: publicFiles });
 ```
 
-Fields: `string` (`max`, `pattern`), `slug`, `number` (`min`, `max`), `richText` (ProseMirror JSON), `reference` (strong or `weak`), `image` (`{ path, alt, x, y }`, a workspace file and its focal point). Every field takes `required`.
+| Field | Stores |
+| --- | --- |
+| `string({ max, pattern, multiline })` | text |
+| `slug()` | lowercase words joined by hyphens; unique among published documents of the type |
+| `number({ min, max })` | a number |
+| `boolean()` | true or false |
+| `select(options)` | one of a fixed list of strings |
+| `date({ time })` | `"2026-11-28"`, or with `time` an ISO date-time in UTC |
+| `richText({ lock })` | ProseMirror JSON |
+| `reference(type, { weak })` | a document of another type: strong (deleting the target is refused) or weak (may dangle) |
+| `image()` | `{ path, alt, x, y }`: a workspace file and its focal point |
+| `json()` | any JSON value, usually with a custom input |
+
+Every field takes `required`, `label`, `description` (help under the label) and `input` (a custom input from the studio extension).
 
 Each content type compiles to four models:
 
@@ -37,6 +50,8 @@ Each content type compiles to four models:
 | `postDraft` | the working copy, one per document (id `draftId(postId)`), with `editedBy`, the last person to write it |
 | `postRevision` | an immutable snapshot per publish and unpublish |
 | `postVersion` | the document's values inside a release |
+
+Two more models serve every type: `cmsRelease` (releases) and `cmsPerson` (each person's display name, written by that person, so the studio shows names rather than ids).
 
 Run `tapedb migrate dev` after changing content types. An added field is an additive migration; a removed field needs `--accept-data-loss`.
 
@@ -139,7 +154,59 @@ export default withStudio(handler, {
 
 Colours, font lists and assets are checked when the Worker starts; a value the page can't use throws. The example serves the same workspace at `/cms` in tapedb's identity and at `/newsroom` under a sample brand.
 
-Sign-in: pass `tokenPath`, a route of your app that answers `GET ?workspace=<id>` with `{ token, sub, role }` for the signed-in user. Without it, the studio asks for a name and role and signs in through TapeDB's development claim route, which answers only outside production.
+### Sign-in
+
+`signIn` in `withStudio`:
+
+| Value | People sign in |
+| --- | --- |
+| `"tapedb"` | with TapeDB's built-in auth. A signed-out visit goes to `/auth?returnTo=/cms` (TapeDB's page, or the app's own `tapedb.auth.tsx`) and comes back. The studio lists the person's workspaces, offers to create one when they have none, and takes each claim from `/_tapedb/claim` with the person's workspace role. |
+| `{ tokenPath }` | through the app's own route, which answers `GET <tokenPath>?workspace=<id>` with `{ token, sub, role, name?, workspace? }` for the signed-in person |
+| `"development"` | with a name and a role, through TapeDB's development claim route, which answers only outside production |
+| `"auto"` (default) | `"tapedb"` when the Worker serves TapeDB's auth routes, otherwise `"development"` |
+
+`example-auth/` serves the example's content behind TapeDB's built-in auth; `withStudio(tapedb.worker, { types, signIn: "tapedb" })` is all the CMS needs.
+
+### Extensions
+
+An app adds its own field inputs, previews and front-page panels in `cms.studio.tsx`:
+
+```tsx
+import { defineStudio, type FieldInputProps, type PreviewProps, RichText } from "@tapedb/cms/studio";
+
+function Colour({ value, onChange, editable }: FieldInputProps<string>) {
+  return <input type="color" disabled={!editable} value={value ?? "#000000"} onChange={(e) => onChange(e.target.value)} />;
+}
+
+function Article({ row }: PreviewProps) {
+  return (
+    <article>
+      <h1>{row.title}</h1>
+      <RichText doc={row.body} />
+    </article>
+  );
+}
+
+export default defineStudio({
+  inputs: { colour: Colour },        // used by fields with { input: "colour" }
+  previews: { post: Article },       // replaces the generic preview for posts
+  panels: [{ title: "Content health", component: Health }], // Health: any component
+});
+```
+
+```sh
+npm i -D esbuild
+npx tapedb-cms studio build   # cms.studio.tsx → cms-studio.gen.ts
+```
+
+```ts
+import { studioExtension } from "./cms-studio.gen";
+export default withStudio(handler, { types: content.types, extension: studioExtension });
+```
+
+A field uses the input named by its `input` option, else one registered as `"<type>.<field>"`, else one registered for its kind (`"string"`, `"image"`, …), else the studio's own. An input receives `value`, `onChange(next, { now })` (saved through the studio's autosave), `editable`, `field`, `name`, `type`, `documentId` and `row`. A preview receives `type`, `row` (the draft or the published revision), `which` and `published`. `@tapedb/cms/studio` also exports `useStudio()` (the client, content operations, the signed-in person, `nameOf`, `go`), `useLiveQuery`, `FileImage`, `RichText`, `Avatar`, `MediaPicker`, `labelOf`, `excerptOf` and `textOf`.
+
+The extension is its own script. React, React DOM and `@tapedb/cms/studio` are the studio's own copies, shared at run time, so the build stays small and an extension's components are ordinary components inside the studio. CSS it imports is served with it. The example's newsroom studio (`example/cms.studio.tsx`) has a colour input, an article preview and a panel.
 
 ## Delivery
 
@@ -169,10 +236,11 @@ npm install
 npm test              # the example app under tapedb dev
 npm run test:deployed # deploys the example to a temporary Worker, runs the tests, deletes it
 npm run build
-python3 scripts/studio-walkthrough.py   # with npm run dev running: two editors and a reader in Chrome
+python3 scripts/studio-walkthrough.py        # with npm run dev: editors, a reader, the newsroom brand and extension
+python3 scripts/studio-auth-walkthrough.py   # with npm run dev:auth: built-in sign-in, workspaces, roles
 ```
 
-`example/` is a complete app: its schema, Worker and migrations are what the tests run against.
+`example/` is a complete app: its schema, Worker and migrations are what the tests run against. `example-auth/` serves the same content types with TapeDB's built-in auth on port 8794.
 
 ## License
 

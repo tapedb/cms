@@ -6,3 +6,5 @@ dist/
 example/tapedb/auth-page.gen.ts
 example/wrangler.deployed.jsonc
 shots/
+example/cms-studio.gen.ts
+example-auth/tapedb/auth-page.gen.ts

@@ -73,3 +73,25 @@ test("a brand with a value the page can't use fails when the Worker starts", () 
   assert.throws(() => withStudio(next, { types, brand: { radius: { control: 400 } } }), /radius.control/);
   assert.throws(() => withStudio(next, { types, brand: { scheme: "sepia" } }), /scheme must be/);
 });
+
+test("sign-in: \"auto\" asks the wrapped Worker whether it serves TapeDB's auth", async () => {
+  const withAuth = { fetch: (r) => (new URL(r.url).pathname === "/api/auth/get-session" ? Response.json(null) : new Response("app")) };
+  const without = { fetch: () => new Response("Not found", { status: 404 }) };
+  assert.equal((await (await get(withStudio(withAuth, { types }), "/cms/content.json")).json()).signIn, "tapedb");
+  assert.equal((await (await get(withStudio(without, { types }), "/cms/content.json")).json()).signIn, "development");
+  assert.deepEqual((await (await get(withStudio(without, { types, signIn: { tokenPath: "/me/token" } }), "/cms/content.json")).json()).signIn, { tokenPath: "/me/token" });
+  assert.throws(() => withStudio(next, { types, signIn: "magic" }), /signIn must be/);
+  assert.throws(() => withStudio(next, { types, signIn: { tokenPath: "https://elsewhere.example.com/token" } }), /signIn must be/);
+});
+
+test("an extension is served with its stylesheet and announced in content.json", async () => {
+  const studio = withStudio(next, { types, extension: { javascript: "globalThis.__tapedbCms.extension = {};", css: ".x{}" } });
+  const page = await (await get(studio, "/cms")).text();
+  assert.match(page, /<link rel="stylesheet" href="\/cms\/extension.css">/);
+  assert.equal(await (await get(studio, "/cms/extension.js")).text(), "globalThis.__tapedbCms.extension = {};");
+  assert.equal(await (await get(studio, "/cms/extension.css")).text(), ".x{}");
+  assert.equal((await (await get(studio, "/cms/content.json")).json()).extension, true);
+  const plain = withStudio(next, { types });
+  assert.equal(await (await get(plain, "/cms/extension.js")).text(), "app", "no extension: the path falls through to the app");
+  assert.throws(() => withStudio(next, { types, extension: { js: "" } }), /extension must be/);
+});

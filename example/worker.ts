@@ -2,6 +2,7 @@ import { studio } from "@tapedb/tapedb/studio";
 import { defineTapeDB } from "@tapedb/tapedb/worker";
 
 import { type StudioBrand, withDelivery, withStudio } from "../src/worker.ts";
+import { studioExtension } from "./cms-studio.gen";
 import schema, { contentTypes } from "./tapedb.schema";
 import { migrations } from "./tapedb/migrations.gen";
 
@@ -39,7 +40,8 @@ const newsroom = {
   radius: { control: 8, panel: 12 },
 } satisfies StudioBrand;
 
-// The studio at /cms in tapedb's identity, the newsroom's at /newsroom, the
-// delivery routes, then TapeDB.
+// The studio at /cms in tapedb's identity; the newsroom's at /newsroom, with
+// its own inputs, preview and panel (cms.studio.tsx); the delivery routes;
+// then TapeDB.
 const delivery = withDelivery(tapedb.worker as any, hookSecret ? { hookSecret, types } : null);
-export default withStudio(withStudio(delivery, { types: contentTypes, path: "/newsroom", brand: newsroom }), { types: contentTypes });
+export default withStudio(withStudio(delivery, { types: contentTypes, path: "/newsroom", brand: newsroom, extension: studioExtension }), { types: contentTypes });

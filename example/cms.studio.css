@@ -1,0 +1,21 @@
+.nw-colour { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nw-swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid var(--card); box-shadow: 0 0 0 1px var(--line-strong); }
+.nw-swatch.on { box-shadow: 0 0 0 2px var(--text); }
+.nw-colour input[type="color"] { width: 36px; height: 32px; padding: 2px; }
+.nw-colour code { font: 12px/16px var(--mono); color: var(--text-3); }
+
+.nw-article { max-width: 620px; margin: 0 auto; padding: 32px 28px 80px; font: 18px/30px "Newsreader", Georgia, serif; color: var(--text); }
+.nw-masthead { display: flex; justify-content: space-between; padding-bottom: 10px; margin-bottom: 28px; border-bottom: 3px double var(--text); font: 600 12px/16px var(--ui); letter-spacing: 0.14em; text-transform: uppercase; }
+.nw-masthead span:last-child { color: var(--nw-accent); }
+.nw-flag { display: inline-block; margin-bottom: 12px; padding: 2px 8px; background: var(--nw-accent); color: #fff; font: 600 11px/18px var(--ui); letter-spacing: 0.08em; text-transform: uppercase; }
+.nw-article h1 { font: 600 44px/1.05 "Newsreader", Georgia, serif; letter-spacing: -0.02em; margin: 0 0 14px; }
+.nw-dek { font-size: 21px; line-height: 30px; color: var(--text-2); margin: 0 0 12px; font-style: italic; }
+.nw-meta { font: 500 12px/18px var(--mono); color: var(--text-3); margin: 0 0 24px; text-transform: uppercase; letter-spacing: 0.06em; }
+.nw-cover { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; display: block; margin-bottom: 28px; }
+.nw-body p:first-child::first-letter { float: left; font-size: 64px; line-height: 52px; padding: 4px 8px 0 0; color: var(--nw-accent); font-weight: 600; }
+.nw-body p { margin: 0 0 18px; }
+.nw-muted { margin: 0; color: var(--text-3); font-size: 13px; }
+.nw-health { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.nw-health li { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.nw-health button { height: auto; padding: 0; border: 0; background: none; color: var(--text); text-decoration: underline; text-decoration-color: var(--line-strong); font-weight: 500; }
+.nw-health span { color: var(--text-3); }

@@ -4,6 +4,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { Bold, Crosshair, Heading2, ImagePlus, Italic, List, ListOrdered, Lock, Quote, Trash2 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { column, type FieldDef, type ImageValue, LOCK_MS, validate } from "../content.ts";
+import { type FieldInputProps, inputFor } from "./extend.tsx";
 import { MediaPicker } from "./media.tsx";
 import { Avatars, capital, errorText, FileImage, humanize, labelField, labelOf, type Row, useLiveQuery, useNow, useStudio, MEMBER } from "./shared.tsx";
 
@@ -24,19 +25,25 @@ export interface FieldProps {
 }
 
 export function FieldEditor(props: FieldProps) {
-  const { def, name, changed, id } = props;
-  const { peers } = useStudio();
+  const { def, name, changed, id, type } = props;
+  const { peers, extension } = useStudio();
   const here = peers.filter((p) => !p.isSelf && p.doc === id && p.field === name).map((p) => p.name);
+  const Custom = inputFor(extension, type, name, def);
   let input;
-  if (def.kind === "richText") input = <RichTextField {...props} />;
+  if (Custom) input = <CustomField {...props} input={Custom} />;
+  else if (def.kind === "richText") input = <RichTextField {...props} />;
   else if (def.kind === "reference") input = <ReferenceField {...props} />;
   else if (def.kind === "image") input = <ImageField {...props} />;
+  else if (def.kind === "boolean") input = <BooleanField {...props} />;
+  else if (def.kind === "select") input = <SelectField {...props} />;
+  else if (def.kind === "date") input = <DateField {...props} />;
+  else if (def.kind === "json") input = <JsonField {...props} />;
   else input = <ScalarField {...props} />;
   const shown = validate({ [name]: def }, props.row, false).filter((p) => !p.endsWith(": required"));
   return (
     <div className={changed ? "field changed" : "field"} data-field={name}>
       <label className="field-label">
-        <span className="name">{capital(name)}</span>
+        <span className="name">{def.label ?? capital(name)}</span>
         {def.required && <span className="req">Required</span>}
         <span className="field-side">
           <Avatars names={here} size={20} />
@@ -47,6 +54,7 @@ export function FieldEditor(props: FieldProps) {
           )}
         </span>
       </label>
+      {def.description && <div className="field-description">{def.description}</div>}
       {input}
       {props.editable && shown.length > 0 && <div className="field-problem">{shown.map(humanize).join(", ")}</div>}
     </div>
@@ -115,6 +123,111 @@ function useAutosave(props: FieldProps, col: string) {
   return [value, change] as const;
 }
 
+/** An extension's input, saved through the same autosave as the studio's own. */
+function CustomField(props: FieldProps & { input: React.ComponentType<FieldInputProps> }) {
+  const { def, name, editable, row, type, id, input: Input } = props;
+  const [value, change] = useAutosave(props, column(name, def));
+  const presence = useFieldPresence(name);
+  return (
+    <div className="custom-input" onFocus={presence.onFocus} onBlur={presence.onBlur}>
+      <Input value={value ?? null} onChange={(next, o) => change(next, o?.now)} editable={editable} field={def} name={name} type={type} documentId={id} row={row} />
+    </div>
+  );
+}
+
+function BooleanField(props: FieldProps) {
+  const { name, editable } = props;
+  const [value, change] = useAutosave(props, name);
+  return (
+    <label className={editable ? "switch" : "switch disabled"}>
+      <input type="checkbox" role="switch" disabled={!editable} checked={value === true} onChange={(e) => change(e.target.checked, true)} />
+      <span className="track" aria-hidden="true">
+        <span className="thumb" />
+      </span>
+      <span>{value === true ? "Yes" : "No"}</span>
+    </label>
+  );
+}
+
+function SelectField(props: FieldProps) {
+  const { def, name, editable } = props;
+  const [value, change] = useAutosave(props, name);
+  const options = def.kind === "select" ? def.options : [];
+  return (
+    <select disabled={!editable} value={value ?? ""} onChange={(e) => change(e.target.value || null, true)}>
+      <option value="">None</option>
+      {options.map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Dates are stored as ISO strings: "2026-11-28", or in UTC with `time`. Shown in local time. */
+function DateField(props: FieldProps) {
+  const { def, name, editable } = props;
+  const [value, change] = useAutosave(props, name);
+  const time = def.kind === "date" && def.time;
+  if (!time) return <input type="date" disabled={!editable} value={value ?? ""} onChange={(e) => change(e.target.value || null, true)} />;
+  const local = (iso: string | null) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  return <input type="datetime-local" disabled={!editable} value={local(value)} onChange={(e) => change(e.target.value ? new Date(e.target.value).toISOString() : null, true)} />;
+}
+
+/** Any JSON value, edited as text; saved only when it parses. */
+function JsonField(props: FieldProps) {
+  const { name, editable } = props;
+  const [value, change] = useAutosave(props, name);
+  const [text, setText] = useState(() => (value == null ? "" : JSON.stringify(value, null, 2)));
+  const [bad, setBad] = useState(false);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setText(value == null ? "" : JSON.stringify(value, null, 2));
+  }, [JSON.stringify(value ?? null)]);
+  const presence = useFieldPresence(name);
+  return (
+    <>
+      <textarea
+        className="json"
+        spellCheck={false}
+        disabled={!editable}
+        value={text}
+        rows={Math.min(16, Math.max(4, text.split("\n").length + 1))}
+        onFocus={() => {
+          focused.current = true;
+          presence.onFocus();
+        }}
+        onBlur={() => {
+          focused.current = false;
+          presence.onBlur();
+        }}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (!e.target.value.trim()) {
+            setBad(false);
+            change(null);
+            return;
+          }
+          try {
+            const parsed = JSON.parse(e.target.value);
+            setBad(false);
+            change(parsed);
+          } catch {
+            setBad(true);
+          }
+        }}
+      />
+      {bad && <div className="field-problem">Not valid JSON yet; the last valid value is saved</div>}
+    </>
+  );
+}
+
 function ScalarField(props: FieldProps) {
   const { types } = useStudio();
   const { def, name, editable, row, type } = props;
@@ -126,6 +239,18 @@ function ScalarField(props: FieldProps) {
   const source = labelField(types[type]);
   const max = def.kind === "string" ? def.max : undefined;
   const length = typeof value === "string" ? value.length : 0;
+  if (def.kind === "string" && def.multiline) {
+    return (
+      <div className="grow">
+        <textarea disabled={!editable} value={value ?? ""} rows={3} {...presence} onChange={(e) => change(e.target.value)} />
+        {max && editable && length > max * 0.8 && (
+          <span className={length > max ? "count over" : "count"}>
+            {length}/{max}
+          </span>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="row">
       <div className="grow">
@@ -246,7 +371,7 @@ function ImageField(props: FieldProps) {
 }
 
 function RichTextField(props: FieldProps) {
-  const { cms, sub, setPresence, peers } = useStudio();
+  const { cms, sub, setPresence, peers, nameOf } = useStudio();
   const { type, id, name, def, row, editable, onError } = props;
   const lockable = def.kind === "richText" && def.lock !== false;
   const lockedBy: string | null = row[`${name}LockedBy`] ?? null;
@@ -342,13 +467,13 @@ function RichTextField(props: FieldProps) {
   );
   const writable = editable && !heldByOther;
   const ico = { size: 16, strokeWidth: 1.5 };
-  const lockHolder = peers.find((p) => p.name === lockedBy);
+  const lockHolder = peers.find((p) => p.sub === lockedBy);
   return (
     <div className={writable ? "richtext" : "richtext readonly"}>
       {heldByOther && (
         <div className="lock-note">
           <Lock {...ico} />
-          {capital(lockedBy!)} is editing this field{lockHolder ? "" : "; it frees up within 30 seconds of their last keystroke"}
+          {nameOf(lockedBy)} is editing this field{lockHolder ? "" : "; it frees up within 30 seconds of their last keystroke"}
         </div>
       )}
       {editor && writable && (

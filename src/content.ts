@@ -33,14 +33,26 @@ import { check, fileCheck, filter, model, role, t } from "@tapedb/tapedb/schema"
 const MEMBER = 2;
 const EDITOR = 3;
 
-type Base = { required?: boolean };
+type Base = {
+  required?: boolean;
+  /** The label in the studio. Default: the field's name, capitalised. */
+  label?: string;
+  /** A line of help under the label. */
+  description?: string;
+  /** A custom input registered in the studio extension (cms.studio.tsx) under this name. */
+  input?: string;
+};
 export type FieldDef =
-  | ({ kind: "string"; max?: number; pattern?: RegExp } & Base)
+  | ({ kind: "string"; max?: number; pattern?: RegExp; multiline?: boolean } & Base)
   | ({ kind: "slug" } & Base)
   | ({ kind: "number"; min?: number; max?: number } & Base)
+  | ({ kind: "boolean" } & Base)
+  | ({ kind: "select"; options: readonly string[] } & Base)
+  | ({ kind: "date"; time?: boolean } & Base)
   | ({ kind: "richText"; lock?: boolean } & Base)
   | ({ kind: "reference"; to: string; weak?: boolean } & Base)
-  | ({ kind: "image" } & Base);
+  | ({ kind: "image" } & Base)
+  | ({ kind: "json" } & Base);
 
 export const field = {
   string: (o: Omit<Extract<FieldDef, { kind: "string" }>, "kind"> = {}): FieldDef => ({ kind: "string", ...o }),
@@ -51,6 +63,13 @@ export const field = {
   reference: (to: string, o: { weak?: boolean } & Base = {}): FieldDef => ({ kind: "reference", to, ...o }),
   /** A workspace file (`{ path, alt, x, y }`, x and y the focal point from 0 to 1). */
   image: (o: Base = {}): FieldDef => ({ kind: "image", ...o }),
+  boolean: (o: Base = {}): FieldDef => ({ kind: "boolean", ...o }),
+  /** One of a fixed list of strings. */
+  select: (options: readonly string[], o: Base = {}): FieldDef => ({ kind: "select", options, ...o }),
+  /** An ISO date ("2026-11-28"), or with `time` an ISO date-time in UTC ("2026-11-28T09:30:00.000Z"). */
+  date: (o: { time?: boolean } & Base = {}): FieldDef => ({ kind: "date", ...o }),
+  /** Any JSON value; pair it with a custom `input` for structured data (a colour, a map pin, a list of links). */
+  json: (o: Base = {}): FieldDef => ({ kind: "json", ...o }),
 };
 
 export interface ImageValue {
@@ -103,6 +122,12 @@ export function validate(fields: Record<string, FieldDef>, values: Record<string
         if (def.max !== undefined && v > def.max) problems.push(`${name}: above ${def.max}`);
       }
     }
+    if (def.kind === "boolean" && typeof v !== "boolean") problems.push(`${name}: not true or false`);
+    if (def.kind === "select" && (typeof v !== "string" || !def.options.includes(v))) problems.push(`${name}: not one of ${def.options.join(", ")}`);
+    if (def.kind === "date") {
+      const ok = typeof v === "string" && (def.time ? /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/.test(v) : /^\d{4}-\d{2}-\d{2}$/.test(v)) && !Number.isNaN(Date.parse(v));
+      if (!ok) problems.push(`${name}: not a ${def.time ? "date and time" : "date"}`);
+    }
     if (def.kind === "richText" && !Array.isArray((v as { content?: unknown }).content)) problems.push(`${name}: not a rich-text document`);
     if (def.kind === "image") {
       const img = v as ImageValue;
@@ -135,7 +160,15 @@ function columns(fields: Record<string, FieldDef>, draft: boolean, locks = draft
         }
         break;
       case "image":
+      case "json":
         out[name] = t.json().optional();
+        break;
+      case "boolean":
+        out[name] = t.boolean().optional();
+        break;
+      case "select":
+      case "date":
+        out[name] = t.string().optional().index();
         break;
       case "reference":
         // A strong reference is a foreign key that refuses the target's deletion.
@@ -226,6 +259,13 @@ function versionRules(fields: Record<string, FieldDef>) {
   };
 }
 
+const personRules = {
+  read: role("member"),
+  create: check(({ auth, data }: any) => auth.role >= MEMBER && data?.sub === auth.sub && typeof data?.name === "string" && data.name.length > 0 && data.name.length <= 120),
+  update: check(({ auth, row, data, changed }: any) => row?.sub === auth.sub && !changed?.includes("sub") && typeof data?.name === "string" && data.name.length > 0 && data.name.length <= 120),
+  delete: role("admin"),
+};
+
 const releaseRules = {
   read: role("member"),
   create: check(({ auth, data }: any) => auth.role >= MEMBER && (data?.state ?? "open") === "open"),
@@ -271,6 +311,12 @@ export function compile(types: ContentTypes) {
     state: t.enum(["open", "published"]).default("open").index(),
     publishedAt: t.number().optional(),
   }).access(releaseRules);
+  // The people who work in the studio: their display name, written by each
+  // person for themselves, so "edited by" shows a name rather than an id.
+  models.cmsPerson = model({
+    sub: t.string().unique(),
+    name: t.string(),
+  }).access(personRules);
   return models;
 }
 

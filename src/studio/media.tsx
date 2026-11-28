@@ -58,7 +58,7 @@ function useMedia() {
   return { files, error, upload, remove };
 }
 
-const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const sizeOf = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 function UploadButton({ onFiles, primary }: { onFiles: (files: FileList) => void; primary?: boolean }) {
@@ -99,7 +99,7 @@ function useDrop(onFiles: (files: FileList) => void) {
 }
 
 export function MediaLibrary() {
-  const { role } = useStudio();
+  const { role, nameOf } = useStudio();
   const { files, error, upload, remove } = useMedia();
   const canWrite = role >= EDITOR;
   const drop = useDrop((f) => canWrite && upload(f));
@@ -119,15 +119,15 @@ export function MediaLibrary() {
           <figure key={f.path} className="media-item">
             <FileImage path={f.path} className="thumb" />
             <figcaption>
-              <span className="media-name" title={nameOf(f.path)}>
-                {nameOf(f.path)}
+              <span className="media-name" title={fileName(f.path)}>
+                {fileName(f.path)}
               </span>
               <span className="rev">
-                {sizeOf(f.size)} · {f.uploadedBy}, {ago(f.createdAt)}
+                {sizeOf(f.size)} · {nameOf(f.uploadedBy)}, {ago(f.createdAt)}
               </span>
             </figcaption>
             {canWrite && (
-              <button className="quiet icon media-delete" aria-label={`Delete ${nameOf(f.path)}`} title="Delete" onClick={() => remove(f.path)}>
+              <button className="quiet icon media-delete" aria-label={`Delete ${fileName(f.path)}`} title="Delete" onClick={() => remove(f.path)}>
                 <Trash2 size={16} strokeWidth={1.5} />
               </button>
             )}
@@ -167,7 +167,7 @@ export function MediaPicker({ onPick, onClose }: { onPick: (path: string) => voi
         <div className="media-grid small">
           {files && files.length === 0 && <div className="blank">{canWrite ? "No images yet. Upload one, or drop it here." : "No images yet. An editor can upload them."}</div>}
           {(files ?? []).map((f) => (
-            <button key={f.path} className="media-pick" onClick={() => onPick(f.path)} title={nameOf(f.path)}>
+            <button key={f.path} className="media-pick" onClick={() => onPick(f.path)} title={fileName(f.path)}>
               <FileImage path={f.path} className="thumb" />
             </button>
           ))}
