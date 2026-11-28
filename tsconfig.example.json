@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["example", "example-auth"],
+  "include": ["example", "example-auth", "example-site"],
   "exclude": ["**/node_modules", "**/.wrangler", "example/tapedb.cms.tsx"]
 }

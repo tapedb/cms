@@ -4,7 +4,7 @@ import { existsSync, lstatSync, mkdirSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
-for (const example of ["example", "example-auth"]) {
+for (const example of ["example", "example-auth", "example-site"]) {
   const dir = join(root, example, "node_modules", "@tapedb");
   const link = join(dir, "cms");
   if (existsSync(link) || lstatSync(link, { throwIfNoEntry: false })) continue;

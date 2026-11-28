@@ -2,7 +2,7 @@ import { defineConfig } from "tsup";
 
 export default defineConfig([
   {
-    entry: { index: "src/index.ts", client: "src/client.ts", worker: "src/worker.ts", delivery: "src/delivery.ts", import: "src/import.ts" },
+    entry: { index: "src/index.ts", client: "src/client.ts", worker: "src/worker.ts", delivery: "src/delivery.ts", import: "src/import.ts", site: "src/site.ts" },
     format: ["esm"],
     dts: true,
     clean: true,

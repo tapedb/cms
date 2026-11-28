@@ -1,0 +1,8 @@
+{
+  "$schema": "../example/node_modules/wrangler/config-schema.json",
+  "name": "tapedb-cms-example-site",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-26",
+  // The CMS Worker (../example), reached directly: the studio opens at /studio on this site.
+  "services": [{ "binding": "CMS", "service": "tapedb-cms-example" }]
+}

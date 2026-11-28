@@ -89,42 +89,50 @@ function font(name: string) {
   return bytes;
 }
 
+/** The path a site serves the studio at, from mountStudio: `/` and path characters only. */
+function baseOf(request: Request) {
+  const base = request.headers.get("x-cms-base");
+  return base && /^(\/[A-Za-z0-9._~-]+)+$/.test(base) ? base : null;
+}
+
 export function studioRoutes(options: StudioOptions & { types: ContentTypes }): Routes {
   const path = (options.path ?? "/cms").replace(/\/$/, "");
   const brand = options.brand;
   checkBrand(brand);
   const logo = asset("logo", brand?.logo);
   const icon = asset("favicon", brand?.favicon) ?? logo;
-  const client: BrandClient = {
+  const client = (base: string): BrandClient => ({
     name: brand?.name ?? null,
-    logo: assetUrl(logo, `${path}/brand/logo.svg`),
+    logo: assetUrl(logo, `${base}/brand/logo.svg`),
     scheme: brand?.scheme ?? "system",
     poweredBy: brand?.poweredBy ?? true,
-  };
+  });
   const signIn = options.signIn ?? "auto";
   if (typeof signIn === "object" ? typeof signIn.tokenPath !== "string" || !signIn.tokenPath.startsWith("/") : !["auto", "tapedb", "development"].includes(signIn))
     throw new TypeError('cms studio: signIn must be "auto", "tapedb", "development" or { tokenPath: "/…" }');
   const extension = options.extension;
   if (extension && typeof extension.javascript !== "string") throw new TypeError("cms studio: extension must be the bundle from tapedb/cms-studio.gen.ts ({ javascript, css? })");
-  const config = JSON.stringify({ types: options.types, signIn, brand: client, extension: Boolean(extension) }, (_key, value) =>
-    value instanceof RegExp ? { source: value.source, flags: value.flags } : value,
-  );
+  const config = (base: string) =>
+    JSON.stringify({ types: options.types, signIn, brand: client(base), extension: Boolean(extension) }, (_key, value) =>
+      value instanceof RegExp ? { source: value.source, flags: value.flags } : value,
+    );
   const title = brand?.name ? escape(brand.name) : "tapedb CMS";
-  const iconHref = escape(assetUrl(icon, `${path}/brand/icon.svg`) ?? TAPEDB_ICON);
-  const scheme = client.scheme === "system" ? "" : ` data-scheme="${client.scheme}"`;
-  const page = `<!doctype html>
+  const scheme = (brand?.scheme ?? "system") === "system" ? "" : ` data-scheme="${brand!.scheme}"`;
+  // `base` is where the browser sees the studio: `path` here, or the site's own
+  // path when a site serves it (mountStudio in @tapedb/cms/site).
+  const page = (base: string) => `<!doctype html>
 <html lang="en"${scheme}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<link rel="icon" href="${iconHref}">
-<link rel="stylesheet" href="${path}/studio.css">
-${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""}<style id="brand">${brandCss(brand)}</style>
+<link rel="icon" href="${escape(assetUrl(icon, `${base}/brand/icon.svg`) ?? TAPEDB_ICON)}">
+<link rel="stylesheet" href="${base}/studio.css">
+${extension?.css ? `<link rel="stylesheet" href="${base}/extension.css">\n` : ""}<style id="brand">${brandCss(brand)}</style>
 </head>
 <body>
 <div id="cms"></div>
-<script src="${path}/app.js" data-base="${path}"></script>
+<script src="${base}/app.js" data-base="${base}"></script>
 </body>
 </html>`;
   const allowed = origins(brand);
@@ -137,7 +145,7 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
     "connect-src 'self' ws: wss:",
     "frame-ancestors 'self'",
   ].join("; ");
-  const css = `${fontFaces(path)}\n${STUDIO_CSS}`;
+  const css = (base: string) => `${fontFaces(base)}\n${STUDIO_CSS}`;
   const svg = (a: Asset | null) =>
     a && "svg" in a
       ? new Response(a.svg, {
@@ -160,17 +168,18 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
 
   return async (request, env, ctx, handler) => {
       const url = new URL(request.url);
+      const base = baseOf(request) ?? path;
       if (request.method === "GET" && (url.pathname === path || url.pathname.startsWith(`${path}/`))) {
         const rest = url.pathname.slice(path.length);
-        if (rest === "/content.json") return new Response(config.replace('"signIn":"auto"', `"signIn":${await resolveSignIn(request, env, ctx, handler)}`), { headers: { "content-type": "application/json; charset=utf-8" } });
-        if (rest === "" || rest === "/") return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": csp } });
+        if (rest === "/content.json") return new Response(config(base).replace('"signIn":"auto"', `"signIn":${await resolveSignIn(request, env, ctx, handler)}`), { headers: { "content-type": "application/json; charset=utf-8" } });
+        if (rest === "" || rest === "/") return new Response(page(base), { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": csp } });
         if (rest === "/app.js") return new Response(STUDIO_JS, { headers: { "content-type": "text/javascript; charset=utf-8" } });
-        if (rest === "/studio.css") return new Response(css, { headers: { "content-type": "text/css; charset=utf-8" } });
+        if (rest === "/studio.css") return new Response(css(base), { headers: { "content-type": "text/css; charset=utf-8" } });
         if (rest.startsWith("/fonts/")) {
           const bytes = font(rest.slice(7));
           if (bytes) return new Response(bytes, { headers: { "content-type": "font/woff2", "cache-control": "public, max-age=31536000, immutable" } });
         }
-        if (rest === "/share") return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": csp, "referrer-policy": "no-referrer", "x-robots-tag": "noindex" } });
+        if (rest === "/share") return new Response(page(base), { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": csp, "referrer-policy": "no-referrer", "x-robots-tag": "noindex" } });
         if (rest === "/share/data") return shareData(request, env, ctx, url, handler);
         if (rest === "/share/file") return shareFile(request, env, ctx, url, handler);
         if (rest === "/extension.js" && extension) return new Response(extension.javascript, { headers: { "content-type": "text/javascript; charset=utf-8" } });
@@ -178,12 +187,12 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
         if (rest === "/brand/logo.svg") return svg(logo) ?? new Response("Not found", { status: 404 });
         if (rest === "/brand/icon.svg") return svg(icon) ?? new Response("Not found", { status: 404 });
       }
-      if (request.method === "POST" && url.pathname === `${path}/share`) return makeShare(request, env, url);
+      if (request.method === "POST" && url.pathname === `${path}/share`) return makeShare(request, env, `${url.origin}${base}`);
       return null;
   };
 
   /** POST <path>/share { workspace, type, id, hours? } with the person's claim: a signed preview link. */
-  async function makeShare(request: Request, env: any, url: URL) {
+  async function makeShare(request: Request, env: any, at: string) {
     const json = (status: number, value: unknown) => Response.json(value, { status });
     const body = (await request.json().catch(() => null)) as { workspace?: string; type?: string; id?: string; hours?: number } | null;
     if (!body?.workspace || !body.type || !body.id || !(body.type in options.types)) return json(400, { error: "bad_request" });
@@ -200,7 +209,7 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
     const hours = Math.min(Math.max(Number(body.hours ?? 72) || 72, 1), 24 * 30);
     const exp = Date.now() + hours * 3600_000;
     const token = await signShare(env.TAPEDB_CLAIM_SECRET, { ws: body.workspace, type: body.type, id: body.id, exp, by: claim.sub });
-    return json(200, { url: `${url.origin}${path}/share?t=${token}`, token, expiresAt: exp });
+    return json(200, { url: `${at}/share?t=${token}`, token, expiresAt: exp });
   }
 
   /** The draft (or, without one, the published document) a preview link points at, with reference labels. */
