@@ -1,0 +1,8 @@
+{
+  "name": "tapedb-cms-example-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8795"
+  }
+}

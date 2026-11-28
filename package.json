@@ -1,6 +1,6 @@
 {
   "name": "@tapedb/cms",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Content types in code, drafts, releases, revisions and a delivery path, on TapeDB and Cloudflare.",
   "license": "MIT",
   "type": "module",
@@ -28,6 +28,10 @@
     "./delivery": {
       "types": "./dist/delivery.d.ts",
       "import": "./dist/delivery.js"
+    },
+    "./site": {
+      "types": "./dist/site.d.ts",
+      "import": "./dist/site.js"
     },
     "./react": {
       "types": "./dist/react.d.ts",
@@ -60,6 +64,7 @@
     "dev": "node scripts/link-examples.mjs && npm run build && cd example && npx --no-install tapedb-cli dev --port 8793",
     "build:studio": "node scripts/build-studio.mjs",
     "dev:auth": "node scripts/link-examples.mjs && npm run build && cd example-auth && node ../scripts/dev-vars.mjs TAPEDB_CLAIM_SECRET TAPEDB_KEY_SECRET BETTER_AUTH_SECRET && npx --no-install tapedb-cli auth build && npx --no-install tapedb-cli dev --port 8794",
+    "dev:site": "node scripts/link-examples.mjs && npm run build && cd example-site && npx --no-install wrangler dev --port 8795",
     "prepublishOnly": "npm run build",
     "pretest:deployed": "node scripts/link-examples.mjs && npm run build && cd example && npx --no-install tapedb-cli build"
   },

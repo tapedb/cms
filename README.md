@@ -174,6 +174,30 @@ The CMS serves the editing studio from the same Worker, at `/cms?workspace=<id>`
 
 Every control is the studio's own (listboxes, calendars, steppers, tooltips, scrollbars), so it looks and behaves the same in every browser and theme, with full keyboard use. What each person can do follows the role rules above. Light and dark follow the system setting.
 
+### On your own site
+
+Editors can open the studio at `/studio` on your own site. A site on Cloudflare Workers (a Worker, or Astro, Next.js, SvelteKit, Nuxt or React Router on Workers) binds the CMS Worker and lets `mountStudio` answer first:
+
+```jsonc
+// the site's wrangler.jsonc
+"services": [{ "binding": "CMS", "service": "<the CMS Worker's name>" }]
+```
+
+```ts
+import { mountStudio } from "@tapedb/cms/site";
+
+let studio: ReturnType<typeof mountStudio> | undefined;
+
+export default {
+  async fetch(request: Request, env: { CMS: Fetcher }) {
+    studio ??= mountStudio({ worker: env.CMS });
+    return (await studio(request)) ?? site(request, env);
+  },
+};
+```
+
+It forwards `/studio/…` to the Worker's studio (`studioPath`, default `/cms`), and the paths the studio talks to: `/engine/…` and `/_tapedb/…`, plus `/auth` and `/api/auth/…` for TapeDB's sign-in (`auth: false` keeps those for the site's own). Everything else returns `null`. The Worker gets each request with the site's address, so sign-in, its emails and cookie, preview links and live editing all stay on the site. `path` sets where the site serves it; one `mountStudio` per studio serves several. `example-site/` mounts the example's two studios at `/studio` and `/newsroom` on port 8795.
+
 ### Branding
 
 Without a `brand` the studio wears tapedb's identity: the cassette and wordmark, tapedb orange, Space Grotesk, Inter and JetBrains Mono. With one it carries the app's own:
@@ -318,7 +342,7 @@ python3 scripts/studio-auth-walkthrough.py   # with npm run dev:auth: built-in s
 python3 scripts/studio-coedit-walkthrough.py # with npm run dev: two browsers typing into one field
 ```
 
-`example/` is a complete app that lists `@tapedb/cms` as an extension (linked from this checkout): its schema, Worker, `tapedb.cms.tsx` and migrations are what the tests run against. `example-auth/` serves the same content types with TapeDB's built-in auth on port 8794.
+`example/` is a complete app that lists `@tapedb/cms` as an extension (linked from this checkout): its schema, Worker, `tapedb.cms.tsx` and migrations are what the tests run against. `example-auth/` serves the same content types with TapeDB's built-in auth on port 8794. `example-site/` is a site with both studios at `/studio` and `/newsroom` over a service binding to `example/` (`npm run dev`, then `npm run dev:site` in a second terminal).
 
 ## License
 
