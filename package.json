@@ -1,6 +1,6 @@
 {
   "name": "@tapedb/cms",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Content types in code, drafts, releases, revisions and a delivery path, on TapeDB and Cloudflare.",
   "license": "MIT",
   "type": "module",

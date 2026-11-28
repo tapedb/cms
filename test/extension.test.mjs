@@ -100,3 +100,24 @@ test("routes: the studio where it is asked for, the tick only outside production
   assert.throws(() => cms({ content, studio: [{}, { path: "/cms/" }] }), /two studios have the same path/);
   assert.throws(() => cms({ content: {} }), /defineContent/);
 });
+
+test("an image the account cannot transform is served as uploaded, with the reason", async () => {
+  const ext = cms({ content, studio: false });
+  const bytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+  const tapedb = {
+    signClaim: async () => "token",
+    fetch: async (r) => (new URL(r.url).pathname.endsWith("/public/a.png") ? new Response(bytes, { headers: { "content-type": "image/png" } }) : new Response("no", { status: 403 })),
+  };
+  const ctx = { waitUntil() {} };
+  const legacy = { IMAGES: { input: () => ({ transform: () => ({ output: async () => { throw new Error("IMAGES_TRANSFORM_ERROR 9432: Bad request: The Images Binding is not available using legacy billing"); } }) }) } };
+  for (const env of [legacy, {}]) {
+    const r = await ext.fetch(new Request("https://app.test/img/ws/public/a.png?w=10"), env, ctx, tapedb);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("content-type"), "image/png");
+    assert.equal(r.headers.get("x-cms-image"), "original");
+    assert.deepEqual(new Uint8Array(await r.arrayBuffer()), bytes);
+  }
+  const reason = (await ext.fetch(new Request("https://app.test/img/ws/public/a.png?w=11"), legacy, ctx, tapedb)).headers.get("x-cms-image-reason");
+  assert.match(reason, /legacy billing/);
+  assert.equal((await ext.fetch(new Request("https://app.test/img/ws/private/b.png?w=10"), legacy, ctx, tapedb)).status, 404);
+});

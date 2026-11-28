@@ -280,7 +280,7 @@ The CMS serves read routes for websites, anonymous and cached:
 
 Published documents are copied to the `CONTENT` R2 bucket from the changes TapeDB hands the CMS, ordered by `rev`, so a repeated change never replaces a newer revision. Nothing outside the Worker can write there: there is no endpoint to post changes to. Responses are cached for 10 seconds. A change purges the cache in the data center it is handled in; elsewhere a cached response is served until it expires. Under `tapedb dev` a publish reaches the delivery routes in about a second.
 
-Bindings: `CONTENT` (R2) for delivery, `IMAGES` (Cloudflare Images) for `/img`. Without `CONTENT` the studio works and the delivery routes answer 501.
+Bindings: `CONTENT` (R2) for delivery, `IMAGES` (Cloudflare Images) for resizing in `/img`. Without `CONTENT` the studio works and the delivery routes answer 501. Without `IMAGES`, or on an account that cannot use Images, `/img` serves each image as uploaded, at full size, with `x-cms-image: original` and the reason in `x-cms-image-reason`; resized responses carry `x-cms-image: transformed`.
 
 ### Reading content from a website
 

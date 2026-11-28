@@ -74,15 +74,25 @@ function pixel(buf, x, y) {
 const blueish = ([r, , b]) => b > 200 && r < 60;
 const reddish = ([r, , b]) => r > 200 && b < 60;
 
-test("an image is resized and cropped around its focal point, cached, and only public files are served", async (t) => {
+test("an image is resized and cropped around its focal point and cached; without Images, the original is served; only public files either way", async (t) => {
   const ws = dataset();
   const ed = person(ws, "ed", "editor");
   await ed.$files.upload(new Blob([png(400, 200)], { type: "image/png" }), { path: "public/hero.png" });
   await ed.$files.upload(new Blob([png(40, 20)], { type: "image/png" }), { path: "private/draft.png" });
 
+  // Files outside public/ are not served by the delivery path, transformed or not.
+  assert.equal((await fetch(`${URL}/img/${ws}/private/draft.png?w=10`)).status, 404);
+
   const probe = await fetch(`${URL}/img/${ws}/public/hero.png?w=100&h=100&f=png`);
-  if (probe.status === 501) return t.skip("no IMAGES binding in this runtime");
   assert.equal(probe.status, 200, await probe.clone().text());
+  if (probe.headers.get("x-cms-image") === "original") {
+    // No Images on this account or runtime: the original, as uploaded, says why.
+    assert.equal(probe.headers.get("content-type"), "image/png");
+    assert.deepEqual(pngSize(Buffer.from(await probe.arrayBuffer())), { width: 400, height: 200 });
+    assert.ok(probe.headers.get("x-cms-image-reason"));
+    return t.skip(`served the original: ${probe.headers.get("x-cms-image-reason")}`);
+  }
+  assert.equal(probe.headers.get("x-cms-image"), "transformed");
   assert.equal(probe.headers.get("content-type"), "image/png");
   assert.deepEqual(pngSize(Buffer.from(await probe.arrayBuffer())), { width: 100, height: 100 });
 
@@ -110,6 +120,4 @@ test("an image is resized and cropped around its focal point, cached, and only p
   const hit = await fetch(`${URL}/img/${ws}/public/hero.png?w=120`);
   assert.equal(hit.headers.get("x-cms-cache"), "hit");
 
-  // Files outside public/ are not served by the delivery path.
-  assert.equal((await fetch(`${URL}/img/${ws}/private/draft.png?w=10`)).status, 404);
 });

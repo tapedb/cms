@@ -16,7 +16,9 @@
  *                                        the referenced published documents
  *   GET  /img/:ws/:path?w&h&fx&fy&f      an image file from the workspace, resized and
  *                                        cropped around the focal point (fx, fy in 0-1),
- *                                        by the Images binding
+ *                                        by the Images binding; without one, or where the
+ *                                        account cannot use Images, the original as
+ *                                        uploaded (x-cms-image: original)
  *
  * TapeDB hands it every change to a content type or a release, in order, after
  * the write commits. A published document is written to the CONTENT bucket; an
@@ -189,8 +191,23 @@ async function handleContent(request: Request, env: Env, ctx: any, types: Conten
   });
 }
 
+/**
+ * The original file as it was uploaded, for when the account cannot transform
+ * it (no Images binding, or Images not available on the account's plan).
+ * `x-cms-image: original` says so, with the reason.
+ */
+function originalImage(bytes: ArrayBuffer, contentType: string | null, reason: string) {
+  return new Response(bytes, {
+    headers: {
+      "content-type": contentType ?? "application/octet-stream",
+      "cache-control": "public, max-age=60",
+      "x-cms-image": "original",
+      "x-cms-image-reason": reason.slice(0, 200),
+    },
+  });
+}
+
 async function handleImage(request: Request, env: Env, ctx: any, tapedb: ExtensionContext, parts: string[]) {
-  if (!env.IMAGES) return json(501, { error: "images_binding_missing" });
   const [ws, ...rest] = parts;
   const path = rest.join("/");
   if (!ws || !path) return json(404, { error: "not_found" });
@@ -205,15 +222,22 @@ async function handleImage(request: Request, env: Env, ctx: any, tapedb: Extensi
     const token = await tapedb.signClaim(ws, { sub: "cms-delivery", role: USER, ttlSeconds: 60 });
     const original = await tapedb.fetch(new Request(`${INTERNAL_ORIGIN}/engine/workspaces/${ws}/files/${path}`, { headers: { authorization: `Bearer ${token}` } }));
     if (!original.ok || !original.body) return json(original.status === 403 ? 404 : original.status, { error: "not_found" });
+    const bytes = await original.arrayBuffer();
+    const contentType = original.headers.get("content-type");
+    if (!env.IMAGES) return originalImage(bytes, contentType, "no IMAGES binding");
     const transform: Record<string, unknown> = { fit: "cover" };
     if (width) transform.width = width;
     if (height) transform.height = height;
     if (fx !== null && fy !== null) transform.gravity = { x: Number(fx), y: Number(fy) };
     try {
-      const result = await env.IMAGES.input(original.body).transform(transform).output({ format });
-      return result.response();
+      const result = await env.IMAGES.input(new Blob([bytes]).stream()).transform(transform).output({ format });
+      const transformed = result.response();
+      const response = new Response(transformed.body, transformed);
+      response.headers.set("x-cms-image", "transformed");
+      return response;
     } catch (error) {
-      return json(502, { error: "transform_failed", message: error instanceof Error ? error.message : String(error) });
+      // The page still gets its image, at full size, rather than a broken one.
+      return originalImage(bytes, contentType, error instanceof Error ? error.message : String(error));
     }
   });
 }
