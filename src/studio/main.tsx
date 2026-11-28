@@ -15,12 +15,14 @@ import { createRoot } from "react-dom/client";
 import { createCms } from "../client.ts";
 import { compile, type ContentTypes } from "../content.ts";
 import { Studio } from "./app.tsx";
-import { STUDIO_CSS } from "./style.ts";
+import type { BrandClient } from "../brand.ts";
+import { BrandMark, DEFAULT_BRAND, trackWrite } from "./brand.tsx";
 
 interface Config {
   base: string;
   types: ContentTypes;
   tokenPath?: string;
+  brand: BrandClient;
 }
 
 /** content.json carries patterns as { source, flags }. */
@@ -46,12 +48,9 @@ function workspaceId() {
 }
 
 async function boot() {
-  const style = document.createElement("style");
-  style.textContent = STUDIO_CSS;
-  document.head.append(style);
   const base = (document.currentScript as HTMLScriptElement | null)?.dataset.base ?? location.pathname.replace(/\/$/, "");
   const raw: any = await fetch(`${base}/content.json`).then((r) => r.json());
-  const config: Config = { ...raw, base, types: revive(raw.types) };
+  const config: Config = { ...raw, base, types: revive(raw.types), brand: { ...DEFAULT_BRAND, ...raw.brand } };
   const root = createRoot(document.getElementById("cms")!);
   root.render(
     <StrictMode>
@@ -78,8 +77,14 @@ function Boot({ config }: { config: Config }) {
       .then((body) => setSession({ sub: body.sub, role: body.role }))
       .catch((e) => setFailed(String(e?.message ?? e)));
   }, []);
-  if (config.tokenPath && !session) return <div className="signin">{failed ?? "Signing in"}</div>;
-  if (!session) return <DevSignIn onSignIn={(s) => { localStorage.setItem("cms:dev-session", JSON.stringify(s)); setSession(s); }} />;
+  if (config.tokenPath && !session)
+    return (
+      <div className="signin">
+        <BrandMark brand={config.brand} />
+        <p>{failed ?? "Signing in"}</p>
+      </div>
+    );
+  if (!session) return <DevSignIn brand={config.brand} onSignIn={(s) => { localStorage.setItem("cms:dev-session", JSON.stringify(s)); setSession(s); }} />;
   return <Connected config={config} session={session} onSignOut={() => { localStorage.removeItem("cms:dev-session"); setSession(null); }} />;
 }
 
@@ -104,11 +109,17 @@ function Connected({ config, session, onSignOut }: { config: Config; session: { 
     const db: any = createClient({ schema: schema(compile(config.types)), url: location.origin, workspace, getToken, userId: who.sub });
     return { db, workspace, who };
   });
-  const cms = createCms(state.db, { types: config.types, models: {} }, { sub: state.who.sub });
-  return <Studio db={state.db} cms={cms} types={config.types} sub={state.who.sub} role={state.who.role} onSignOut={config.tokenPath ? undefined : onSignOut} />;
+  const [cms] = useState(() => {
+    // Every write goes through trackWrite, so the brand mark shows when one is in flight.
+    const raw: any = createCms(state.db, { types: config.types, models: {} }, { sub: state.who.sub });
+    const wrap = (o: any): any =>
+      Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "function" && !["revisions"].includes(k) ? (...a: unknown[]) => trackWrite(Promise.resolve((v as any)(...a))) : v && typeof v === "object" ? wrap(v) : v]));
+    return wrap(raw);
+  });
+  return <Studio db={state.db} cms={cms} types={config.types} sub={state.who.sub} role={state.who.role} brand={config.brand} onSignOut={config.tokenPath ? undefined : onSignOut} />;
 }
 
-function DevSignIn({ onSignIn }: { onSignIn: (s: { sub: string; role: number }) => void }) {
+function DevSignIn({ brand, onSignIn }: { brand: BrandClient; onSignIn: (s: { sub: string; role: number }) => void }) {
   const [name, setName] = useState("");
   const [role, setRole] = useState<number>(WORKSPACE_ROLE_LEVELS.EDITOR);
   return (
@@ -119,8 +130,9 @@ function DevSignIn({ onSignIn }: { onSignIn: (s: { sub: string; role: number }) 
         if (name.trim()) onSignIn({ sub: name.trim(), role });
       }}
     >
+      <BrandMark brand={brand} />
       <h1>Sign in</h1>
-      <p>Development sign-in: pick a name and a role</p>
+      <p>Development sign-in: pick a name and a role. In production, people sign in through your app.</p>
       <label>
         Name
         <input autoFocus value={name} onChange={(e) => setName(e.target.value)} />

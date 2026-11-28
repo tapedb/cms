@@ -1,7 +1,7 @@
 import { studio } from "@tapedb/tapedb/studio";
 import { defineTapeDB } from "@tapedb/tapedb/worker";
 
-import { withDelivery, withStudio } from "../src/worker.ts";
+import { type StudioBrand, withDelivery, withStudio } from "../src/worker.ts";
 import schema, { contentTypes } from "./tapedb.schema";
 import { migrations } from "./tapedb/migrations.gen";
 
@@ -26,5 +26,20 @@ const tapedb = defineTapeDB({
 
 export const WorkspaceRoom = tapedb.WorkspaceRoom;
 
-// The studio at /cms, the delivery routes, then TapeDB.
-export default withStudio(withDelivery(tapedb.worker as any, hookSecret ? { hookSecret, types } : null), { types: contentTypes });
+// The same content under the app's own name, colours and type, at /newsroom.
+const newsroom = {
+  name: "Northwind Newsroom",
+  logo: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0f5c63"/><path d="M9 23V9h3l8 9.5V9h3v14h-3l-8-9.5V23z" fill="#f4efe6"/></svg>`,
+  accent: { light: "#0f6b73", dark: "#5cc4c9" },
+  palette: {
+    light: { ground: "#f7f4ee", surface: "#efeae1", card: "#fffdf9", raised: "#e7e1d5", line: "#e2dbcd", lineStrong: "#cfc6b4", accentSoft: "#dcefee", onAccent: "#ffffff" },
+    dark: { ground: "#0e1314", surface: "#121819", card: "#151c1d", raised: "#1c2526", line: "#243032", lineStrong: "#36464a", accentSoft: "#11292b", onAccent: "#0e1314" },
+  },
+  fonts: { display: '"Newsreader", Georgia, serif' },
+  radius: { control: 8, panel: 12 },
+} satisfies StudioBrand;
+
+// The studio at /cms in tapedb's identity, the newsroom's at /newsroom, the
+// delivery routes, then TapeDB.
+const delivery = withDelivery(tapedb.worker as any, hookSecret ? { hookSecret, types } : null);
+export default withStudio(withStudio(delivery, { types: contentTypes, path: "/newsroom", brand: newsroom }), { types: contentTypes });

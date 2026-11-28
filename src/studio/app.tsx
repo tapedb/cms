@@ -6,7 +6,9 @@
  */
 import { FileText, Home as HomeIcon, Image as ImageIcon, Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { BrandClient } from "../brand.ts";
 import type { ContentTypes } from "../content.ts";
+import { BrandMark, PoweredBy } from "./brand.tsx";
 import type { Cms } from "../client.ts";
 import { DocumentEditor } from "./document.tsx";
 import { Home, useEverything } from "./home.tsx";
@@ -20,6 +22,7 @@ export interface StudioProps {
   types: ContentTypes;
   sub: string;
   role: number;
+  brand: BrandClient;
   onSignOut?: () => void;
 }
 
@@ -76,7 +79,7 @@ function usePresenceRoom(db: Db, sub: string) {
   return { peers, setPresence };
 }
 
-export function Studio({ db, cms, types, sub, role, onSignOut }: StudioProps) {
+export function Studio({ db, cms, types, sub, role, brand, onSignOut }: StudioProps) {
   const typeNames = Object.keys(types);
   const [route, setRoute] = useState(() => readRoute(typeNames));
   const [palette, setPalette] = useState(false);
@@ -118,10 +121,7 @@ export function Studio({ db, cms, types, sub, role, onSignOut }: StudioProps) {
     <StudioCtx.Provider value={ctx}>
       <div className={shell}>
         <nav className="types">
-          <div className="brand">
-            <b>tapedb</b>
-            <span>cms</span>
-          </div>
+          <BrandMark brand={brand} />
           <button className="jump" onClick={() => setPalette(true)}>
             <Search {...ico} />
             <span>Jump to</span>
@@ -156,6 +156,7 @@ export function Studio({ db, cms, types, sub, role, onSignOut }: StudioProps) {
               </button>
             )}
           </div>
+          <PoweredBy brand={brand} />
         </nav>
         {route.view === "home" && <Home />}
         {route.view === "media" && <MediaLibrary />}

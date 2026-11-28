@@ -192,6 +192,27 @@ with sync_playwright() as p:
     checks["readerTitle"] = rita.inner_text(".doc-title")
     checks["readerActions"] = rita.inner_text(".actions")
     rita.screenshot(path=f"{out}/09-reader.png")
+
+    # tapedb's identity at /cms; the same workspace under the app's brand at /newsroom.
+    checks["tapedbBrand"] = alex.inner_text("nav .brand")
+    checks["tapedbTitle"] = alex.title()
+    nora = ctx().new_page()
+    watch(nora, "nora")
+    nora.goto(f"{BASE.rsplit('/', 1)[0]}/newsroom?workspace={WS}")
+    nora.wait_for_selector(".signin .brand-name")
+    nora.screenshot(path=f"{out}/10-newsroom-signin.png")
+    nora.fill(".signin input", "nora")
+    nora.click(".signin button.primary")
+    nora.wait_for_selector(".home .tally-card")
+    nora.click("nav .type:has-text('Post')")
+    nora.click(".list li:has-text('Hello again, World')")
+    nora.wait_for_selector(".document .doc-title")
+    checks["newsroomBrand"] = nora.inner_text("nav .brand")
+    checks["newsroomTitle"] = nora.title()
+    checks["newsroomPowered"] = nora.inner_text("nav .powered")
+    checks["newsroomAccent"] = nora.evaluate("getComputedStyle(document.querySelector('.actions .primary')).backgroundColor")
+    checks["newsroomLogo"] = nora.evaluate("document.querySelector('.brand-logo').naturalWidth")
+    nora.screenshot(path=f"{out}/11-newsroom-document.png")
     b.close()
 
 print(json.dumps({**checks, "errors": logs}, indent=1))
@@ -210,4 +231,10 @@ assert checks["previewByline"] == "By Ada Lovelace", checks["previewByline"]
 assert checks["readerTitle"] == "Hello, World"
 assert "Edit" not in checks["readerActions"] and "Review" not in checks["readerActions"]
 assert not [l for l in logs if l[1] == "pageerror" or isinstance(l[1], int) or l[1] == "error"], logs
+assert checks["tapedbBrand"].replace("\n", " ") == "tapedb. CMS", checks["tapedbBrand"]
+assert checks["tapedbTitle"] == "tapedb CMS"
+assert checks["newsroomBrand"] == "Northwind Newsroom" and checks["newsroomTitle"] == "Northwind Newsroom"
+assert checks["newsroomPowered"] == "Built on tapedb"
+assert checks["newsroomAccent"] in ("rgb(15, 107, 115)", "rgb(92, 196, 201)"), checks["newsroomAccent"]
+assert checks["newsroomLogo"] > 0
 print("studio walkthrough: ok")

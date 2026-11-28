@@ -106,6 +106,39 @@ At `/cms?workspace=<id>`:
 
 What each person can do follows the role rules above. Light and dark follow the system setting.
 
+### Branding
+
+Without a `brand` the studio wears tapedb's identity: the cassette and wordmark, tapedb orange, Space Grotesk, Inter and JetBrains Mono. With one it carries the app's own:
+
+```ts
+export default withStudio(handler, {
+  types: content.types,
+  brand: {
+    name: "Northwind Newsroom",
+    logo: "<svg viewBox='0 0 32 32'>…</svg>", // or "/logo.svg", or an https URL
+    accent: { light: "#0f6b73", dark: "#5cc4c9" },
+    palette: { light: { ground: "#f7f4ee", card: "#fffdf9" } },
+    fonts: { display: "'Fraunces', serif" },
+    css: "@font-face { font-family: 'Fraunces'; src: url(/fonts/fraunces.woff2) }",
+    radius: { control: 8, panel: 12 },
+  },
+});
+```
+
+| Option | Sets |
+| --- | --- |
+| `name` | the sidebar, the sign-in page and the browser tab |
+| `logo`, `favicon` | SVG markup (served from `<path>/brand/`), a same-origin path, a `data:image` URL or an https URL; the favicon defaults to the logo |
+| `accent` | primary actions, focus and change marks; one colour or `{ light, dark }` |
+| `palette` | any colour token per scheme: `ground`, `surface`, `card`, `raised`, `line`, `lineStrong`, `text`, `text2`, `text3`, `accent`, `accentSoft`, `onAccent`, `ok`, `danger` |
+| `fonts` | `display`, `ui`, `reading` (rich text and preview), `mono`: font-family lists |
+| `css` | a stylesheet added after the studio's; https origins in its `url()`s are allowed by the page's CSP |
+| `radius` | `control` and `panel`, in px |
+| `scheme` | `"system"` (default), `"light"` or `"dark"` |
+| `poweredBy` | a small "Built on tapedb" line under the sidebar; default `true`, `false` removes it |
+
+Colours, font lists and assets are checked when the Worker starts; a value the page can't use throws. The example serves the same workspace at `/cms` in tapedb's identity and at `/newsroom` under a sample brand.
+
 Sign-in: pass `tokenPath`, a route of your app that answers `GET ?workspace=<id>` with `{ token, sub, role }` for the signed-in user. Without it, the studio asks for a name and role and signs in through TapeDB's development claim route, which answers only outside production.
 
 ## Delivery

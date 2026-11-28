@@ -69,21 +69,45 @@ function useAutosave(props: FieldProps, col: string) {
   const remote = row[col];
   const [value, setValue] = useState(remote);
   const dirty = useRef(false);
+  // The last value this field sent, until the live row shows it: an older
+  // value arriving meanwhile is an echo of an earlier save, not news.
+  const sent = useRef<{ json: string; at: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const remoteJson = JSON.stringify(remote ?? null);
+  const latest = useRef(remote);
+  latest.current = remote;
   useEffect(() => {
-    if (!dirty.current) setValue(remote);
-  }, [JSON.stringify(remote ?? null)]);
+    if (dirty.current) return;
+    if (sent.current && remoteJson !== sent.current.json) {
+      // Settle on whatever the row says once the save has had time to land.
+      const wait = Math.max(0, sent.current.at + 3000 - Date.now());
+      const t = setTimeout(() => {
+        if (!dirty.current) {
+          sent.current = null;
+          setValue(latest.current);
+        }
+      }, wait);
+      return () => clearTimeout(t);
+    }
+    sent.current = null;
+    setValue(remote);
+  }, [remoteJson]);
   const change = (next: unknown, now = false) => {
     dirty.current = true;
     setValue(next);
     clearTimeout(timer.current);
-    const save = () =>
-      cms
+    const save = () => {
+      sent.current = { json: JSON.stringify(next ?? null), at: Date.now() };
+      return cms
         .edit(type, id, { [col]: next })
-        .catch((e: unknown) => onError(errorText(e)))
+        .catch((e: unknown) => {
+          sent.current = null;
+          onError(errorText(e));
+        })
         .finally(() => {
           dirty.current = false;
         });
+    };
     if (now) save();
     else timer.current = setTimeout(save, SAVE_DELAY_MS);
   };
