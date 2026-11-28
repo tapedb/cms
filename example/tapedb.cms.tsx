@@ -1,11 +1,11 @@
 /**
  * The newsroom's studio extension: a colour input, a preview laid out like
  * the newsroom's article page, and a front-page panel. Built into
- * cms-studio.gen.ts by `tapedb-cms studio build`.
+ * tapedb/cms-studio.gen.ts by the tapedb CLI (dev, deploy and `tapedb build`).
  */
 import { defineStudio, FileImage, type FieldInputProps, type PreviewProps, RichText, useLiveQuery, useStudio } from "@tapedb/cms/studio";
 import { useEffect, useState } from "react";
-import "./cms.studio.css";
+import "./tapedb.cms.css";
 
 const SWATCHES = ["#0f6b73", "#b8440a", "#5b3fa6", "#2f6b2f", "#9c2b4b", "#1f2933"];
 

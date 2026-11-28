@@ -2,8 +2,7 @@
  * Branding for the studio. Without a brand the studio wears tapedb's
  * identity; with one it carries the app's name, logo, colours and type.
  *
- *   withStudio(handler, {
- *     types: content.types,
+ *   cms({ content, studio: {
  *     brand: {
  *       name: "Northwind Newsroom",
  *       logo: "<svg viewBox='0 0 32 32'>…</svg>",
@@ -11,7 +10,7 @@
  *       fonts: { display: "'Fraunces', serif" },
  *       css: "@font-face { font-family: 'Fraunces'; src: url(/fonts/fraunces.woff2) }",
  *     },
- *   });
+ *   } });
  */
 
 /** Colour tokens a brand may set, per scheme. */

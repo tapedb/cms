@@ -1,12 +1,12 @@
-// A publish reaches the anonymous delivery path through
-// signed change webhooks; repeated or late deliveries never replace a newer
-// revision; an unsigned delivery is refused. Runs under tapedb dev and, with
-// CMS_URL set, against a deployment (scripts/deployed.mjs).
+// A publish reaches the anonymous delivery path: TapeDB hands the CMS
+// extension each change after the commit, in process. Nothing outside can
+// feed the delivery path. Runs under tapedb dev and, with CMS_URL set,
+// against a deployment (scripts/deployed.mjs). The ordering of repeated
+// deliveries is in extension.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dataset, doc, HOOK_SECRET, person, startDev, URL } from "./harness.mjs";
+import { dataset, doc, person, startDev, URL } from "./harness.mjs";
 import { draftId } from "../src/content.ts";
-import { signPayload } from "../src/signature.ts";
 
 startDev();
 
@@ -66,28 +66,15 @@ test("a published document reaches the delivery path by id and by slug; changes 
   console.log(`delivery latency: publish ${publishToLive} ms, republish ${republishToLive} ms, unpublish ${unpublishToGone} ms (${process.env.CMS_URL ? "deployed" : "tapedb dev"})`);
 });
 
-test("an unsigned or wrongly signed delivery is refused", async () => {
-  const body = JSON.stringify({ workspaceId: dataset(), model: "post", op: "update", row: { id: "x", rev: 99, publishedAt: 1 } });
-  const unsigned = await fetch(`${URL}/_cms/hook`, { method: "POST", body, headers: { "content-type": "application/json" } });
-  assert.equal(unsigned.status, 401);
-  const wrong = await fetch(`${URL}/_cms/hook`, { method: "POST", body, headers: { "x-tapedb-signature": await signPayload("not-the-secret", body) } });
-  assert.equal(wrong.status, 401);
-  const old = await fetch(`${URL}/_cms/hook`, { method: "POST", body, headers: { "x-tapedb-signature": await signPayload(HOOK_SECRET, body, Date.now() - 3_600_000) } });
-  assert.equal(old.status, 401, "a signature older than 5 minutes is refused");
-});
-
-test("a late delivery of an older revision does not replace the newer one", { timeout: 600_000 }, async () => {
+test("there is no endpoint to post changes to: a forged event changes nothing", { timeout: 600_000 }, async () => {
   const ws = dataset();
   const { postId } = await publishedPost(ws);
   const live = await until(`/content/${ws}/post/${postId}`, (r, b) => r.status === 200 && b.rev === 1);
-  // A properly signed delivery claiming rev 1 with other values, and one for rev 0.
-  for (const rev of [1, 0]) {
-    const body = JSON.stringify({ workspaceId: ws, model: "post", op: "update", row: { ...live.body, rev, title: "stale" } });
-    const r = await fetch(`${URL}/_cms/hook`, { method: "POST", body, headers: { "x-tapedb-signature": await signPayload(HOOK_SECRET, body) } });
-    assert.equal(r.status, 200);
-    assert.equal((await r.json()).stale, true);
+  const body = JSON.stringify({ workspaceId: ws, model: "post", op: "update", row: { ...live.body, rev: 99, title: "forged" } });
+  for (const path of ["/_cms/hook", "/_cms/changes", `/content/${ws}/post/${postId}`]) {
+    const r = await fetch(`${URL}${path}`, { method: "POST", body, headers: { "content-type": "application/json" } });
+    assert.equal(r.status, 404, `${path} answers ${r.status}`);
   }
   await new Promise((r) => setTimeout(r, 11_000)); // past max-age, so the read comes from storage
-  const now = await (await fetch(`${URL}/content/${ws}/post/${postId}`)).json();
-  assert.equal(now.title, "Hello world");
+  assert.equal((await (await fetch(`${URL}/content/${ws}/post/${postId}`)).json()).title, "Hello world");
 });

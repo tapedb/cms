@@ -20,7 +20,7 @@ export interface CmsOptions {
   sub: string;
 }
 
-export function createCms(db: Db, content: Content, options: CmsOptions) {
+export function createCms(db: Db, content: Pick<Content, "types">, options: CmsOptions) {
   const { types } = content;
   const columns = (type: string) => {
     const fields = types[type];

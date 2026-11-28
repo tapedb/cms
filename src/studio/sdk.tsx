@@ -1,5 +1,5 @@
 /**
- * `@tapedb/cms/studio`: what a studio extension (cms.studio.tsx) may use.
+ * `@tapedb/cms/studio`: what a studio extension (tapedb.cms.tsx) may use.
  *
  *   import { defineStudio, type FieldInputProps } from "@tapedb/cms/studio";
  *
@@ -20,7 +20,7 @@ export type { Content, ContentTypes, FieldDef, ImageValue } from "../content.ts"
 export { MediaPicker } from "./media.tsx";
 export { ago, Avatar, excerptOf, FileImage, labelOf, RichText, textOf, useLiveQuery } from "./shared.tsx";
 
-/** Declares the extension; the default export of cms.studio.tsx. */
+/** Declares the extension; the default export of tapedb.cms.tsx. */
 export function defineStudio(extension: StudioExtension): StudioExtension {
   return extension;
 }

@@ -32,16 +32,13 @@ const wrangler = (args, { capture = false } = {}) => {
   return capture ? `${r.stdout}\n${r.stderr}` : "";
 };
 
-function writeConfig(define) {
+function writeConfig() {
   const base = JSON.parse(readFileSync(join(app, "wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, ""));
   const cfg = {
     ...base,
     name,
-    // Webhooks go from the workspace back to this Worker's own public URL.
-    compatibility_flags: [...base.compatibility_flags, "global_fetch_strictly_public"],
     // The development claim route, closed with a token only this run knows.
     vars: { ENVIRONMENT: "staging", TAPEDB_DEV_CLAIMS: "true" },
-    define,
     r2_buckets: Object.entries(buckets).map(([binding, bucket_name]) => ({ binding, bucket_name })),
   };
   writeFileSync(config, JSON.stringify(cfg, null, 2));
@@ -53,15 +50,15 @@ let url;
 let ok = false;
 try {
   wrangler(["whoami"]);
-  // First deploy to learn the URL; the second bakes the URL and the webhook secret in.
-  writeConfig({});
+  // First deploy to create the Worker and learn its URL; the second serves the
+  // tests with the secrets in place.
+  writeConfig();
   for (const bucket of Object.values(buckets)) {
     // --update-config=false: wrangler would otherwise add the bucket to a config file.
     wrangler(["r2", "bucket", "create", bucket, "-c", config, "--update-config=false"], { capture: true });
   }
   url = deployedUrl(wrangler(["deploy", "-c", config], { capture: true }));
   if (!url) throw new Error("could not read the workers.dev URL from wrangler deploy");
-  const hookSecret = randomBytes(32).toString("base64url");
   const devToken = randomBytes(32).toString("base64url");
 
   // Secrets before the final deploy, so the version that serves the tests has
@@ -76,11 +73,10 @@ try {
   }), { mode: 0o600 });
   wrangler(["secret", "bulk", secretsFile, "-c", config]);
   rmSync(secretsFile);
-  writeConfig({ __CMS_PUBLIC_URL__: JSON.stringify(url), __CMS_HOOK_SECRET__: JSON.stringify(hookSecret) });
   wrangler(["deploy", "-c", config]);
 
   // Ready when the final version answers: 5 claim + authenticated engine reads
-  // in a row succeed, and the hook route exists (it does only with the define).
+  // and studio pages in a row succeed.
   // A new workers.dev name can take a minute to answer.
   const deadline = Date.now() + 180_000;
   for (let streak = 0; streak < 5; ) {
@@ -91,8 +87,8 @@ try {
       if (claim.ok) {
         const { token } = await claim.json();
         const schema = await fetch(`${url}/engine/workspaces/${workspaceId}/schema`, { headers: { authorization: `Bearer ${token}` } });
-        const hook = await fetch(`${url}/_cms/hook`, { method: "POST", body: "{}" });
-        ok = schema.ok && hook.status === 401;
+        const studio = await fetch(`${url}/cms`);
+        ok = schema.ok && studio.ok;
       }
     } catch {}
     streak = ok ? streak + 1 : 0;
@@ -105,7 +101,7 @@ try {
   const run = spawnSync("node", ["--test", "--test-concurrency=1", ...(only.length ? only : readTests())], {
     cwd: root,
     stdio: "inherit",
-    env: { ...process.env, CMS_URL: url, CMS_HOOK_SECRET: hookSecret, CMS_DEV_TOKEN: devToken },
+    env: { ...process.env, CMS_URL: url, CMS_DEV_TOKEN: devToken },
   });
   ok = run.status === 0;
 } finally {

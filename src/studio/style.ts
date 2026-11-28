@@ -4,7 +4,7 @@
  * labels and numbers, and tapedb orange as the one accent (primary actions,
  * focus, and the proofreader's marks on changed fields). Reading text is set
  * in Newsreader. Every token here can be replaced through `brand` in
- * withStudio(); the server writes the overrides after this sheet.
+ * the CMS extension; the server writes the overrides after this sheet.
  */
 export const STUDIO_CSS = `
 :root {

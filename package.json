@@ -37,6 +37,10 @@
     "./import": {
       "types": "./dist/import.d.ts",
       "import": "./dist/import.js"
+    },
+    "./tapedb": {
+      "types": "./dist/tapedb.d.ts",
+      "import": "./dist/tapedb.js"
     }
   },
   "files": [
@@ -50,16 +54,16 @@
   "scripts": {
     "build": "node scripts/build-studio.mjs && tsup",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.studio.json",
-    "pretest": "cd example && node ../scripts/dev-vars.mjs TAPEDB_CLAIM_SECRET TAPEDB_KEY_SECRET && node ../src/cli.ts studio build",
+    "pretest": "node scripts/link-examples.mjs && npm run build && cd example && node ../scripts/dev-vars.mjs TAPEDB_CLAIM_SECRET TAPEDB_KEY_SECRET && npx --no-install tapedb-cli build && cd .. && tsc --noEmit -p tsconfig.example.json",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
     "test:deployed": "node scripts/deployed.mjs",
     "verify": "npm run typecheck && npm test && npm run build",
-    "dev": "cd example && node ../src/cli.ts studio build && tapedb dev",
+    "dev": "node scripts/link-examples.mjs && npm run build && cd example && npx --no-install tapedb-cli dev --port 8793",
     "build:studio": "node scripts/build-studio.mjs",
-    "dev:auth": "cd example-auth && node ../scripts/dev-vars.mjs TAPEDB_CLAIM_SECRET TAPEDB_KEY_SECRET BETTER_AUTH_SECRET && tapedb auth build && tapedb dev --port 8794"
+    "dev:auth": "node scripts/link-examples.mjs && npm run build && cd example-auth && node ../scripts/dev-vars.mjs TAPEDB_CLAIM_SECRET TAPEDB_KEY_SECRET BETTER_AUTH_SECRET && npx --no-install tapedb-cli auth build && npx --no-install tapedb-cli dev --port 8794"
   },
   "peerDependencies": {
-    "@tapedb/tapedb": "^0.4.2",
+    "@tapedb/tapedb": "^0.5.0",
     "esbuild": ">=0.25",
     "react": "^19"
   },
@@ -69,8 +73,8 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@fontsource-variable/newsreader": "^5.3.0",
     "@fontsource-variable/space-grotesk": "^5.3.0",
-    "@tapedb/cli": "0.4.2",
-    "@tapedb/tapedb": "0.4.2",
+    "@tapedb/cli": "0.5.0",
+    "@tapedb/tapedb": "0.5.0",
     "@tiptap/extension-collaboration": "^3.35.0",
     "@tiptap/pm": "^3.35.0",
     "@tiptap/react": "^3.35.0",
@@ -88,9 +92,6 @@
     "typescript": "^5.9.0",
     "wrangler": "^4.168.0",
     "yjs": "^13.6.33"
-  },
-  "bin": {
-    "tapedb-cms": "./dist/cli.js"
   },
   "peerDependenciesMeta": {
     "esbuild": {

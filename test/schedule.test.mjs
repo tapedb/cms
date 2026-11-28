@@ -4,20 +4,18 @@
 // why; unscheduling takes it off the list.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dataset, doc, HOOK_SECRET, person, refused, startDev, URL } from "./harness.mjs";
-import { signPayload } from "../src/signature.ts";
+import { dataset, doc, person, refused, startDev, URL } from "./harness.mjs";
 
 startDev();
 
-/** Runs the scheduler as if the time were `now`. */
+/** Runs the scheduler as if the time were `now` (outside production only). */
 async function tick(now) {
-  const body = JSON.stringify({ now });
-  const r = await fetch(`${URL}/_cms/tick`, { method: "POST", body, headers: { "x-tapedb-signature": await signPayload(HOOK_SECRET, body) } });
+  const r = await fetch(`${URL}/_cms/tick`, { method: "POST", body: JSON.stringify({ now }), headers: { "content-type": "application/json" } });
   assert.equal(r.status, 200, await r.clone().text());
   return (await r.json()).results;
 }
 
-/** Ticks until the scheduler has seen the release (webhooks are asynchronous). */
+/** Ticks until the scheduler has seen the release (changes reach the CMS after the commit). */
 async function tickUntil(now, releaseId, limitMs = 30_000) {
   const t0 = Date.now();
   for (;;) {

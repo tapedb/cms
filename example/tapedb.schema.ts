@@ -1,5 +1,5 @@
 import { schema } from "@tapedb/tapedb/schema";
-import { defineContent, field, publicFiles } from "../src/index.ts";
+import { defineContent, field } from "../src/index.ts";
 
 export const content = defineContent({
   author: {
@@ -30,4 +30,5 @@ export const content = defineContent({
 
 export const contentTypes = content.types;
 
-export default schema(content.models, { files: publicFiles });
+// No models of its own: the CMS brings its models and the rules for public/ files.
+export default schema({}, { extensions: [content] });

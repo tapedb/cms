@@ -1,7 +1,5 @@
 /**
- * Serves the editing studio from the Worker:
- *
- *   export default withStudio(handler, { types: content.types, brand });
+ * The editing studio's routes, served by the CMS extension (one set per studio):
  *
  *   GET <path>                  the studio page
  *   GET <path>/app.js           the studio script
@@ -10,7 +8,7 @@
  *   GET <path>/fonts/<file>     the typefaces
  *   GET <path>/brand/logo.svg   the brand's logo, when given as SVG markup
  *   GET <path>/brand/icon.svg   the brand's tab icon, when given as SVG markup
- *   GET <path>/extension.js     the app's studio extension (cms.studio.tsx), when given
+ *   GET <path>/extension.js     the app's studio extension (tapedb.cms.tsx), when given
  *   GET <path>/extension.css    its stylesheet
  *   POST <path>/share           a preview link for a document's draft (contributors and up)
  *   GET <path>/share?t=…        the preview page; .../share/data and .../share/file serve it
@@ -25,7 +23,7 @@ import { STUDIO_CSS } from "./studio/style.ts";
 
 export type { StudioBrand } from "./brand.ts";
 
-/** The built extension, as `tapedb-cms studio build` writes it to cms-studio.gen.ts. */
+/** The built studio extension, as the tapedb CLI writes it from tapedb.cms.tsx to tapedb/cms-studio.gen.ts. */
 export interface StudioExtensionBundle {
   javascript: string;
   css?: string;
@@ -46,17 +44,18 @@ export interface StudioExtensionBundle {
 export type StudioSignIn = "auto" | "tapedb" | "development" | { tokenPath: string };
 
 export interface StudioOptions {
-  types: ContentTypes;
   /** Where the studio is served. Default "/cms". */
   path?: string;
   signIn?: StudioSignIn;
-  /** The app's own inputs, previews and panels: `import { studioExtension } from "./cms-studio.gen"`. */
+  /** The app's own inputs, previews and panels: `import { studioExtension } from "./tapedb/cms-studio.gen"`. */
   extension?: StudioExtensionBundle;
   /** The app's name, logo, colours and type. Default: tapedb's. */
   brand?: StudioBrand;
 }
 
 type Handler = { fetch: (request: Request, env: any, ctx: any) => Promise<Response> | Response };
+/** A route set: a Response, or null to pass the request on. `engine` is TapeDB, in process. */
+export type Routes = (request: Request, env: any, ctx: any, engine: Handler) => Promise<Response | null>;
 
 /** tapedb's tab icon: the cassette, ink on light and orange on dark. */
 const TAPEDB_ICON =
@@ -90,7 +89,7 @@ function font(name: string) {
   return bytes;
 }
 
-export function withStudio(handler: Handler, options: StudioOptions): Handler {
+export function studioRoutes(options: StudioOptions & { types: ContentTypes }): Routes {
   const path = (options.path ?? "/cms").replace(/\/$/, "");
   const brand = options.brand;
   checkBrand(brand);
@@ -104,9 +103,9 @@ export function withStudio(handler: Handler, options: StudioOptions): Handler {
   };
   const signIn = options.signIn ?? "auto";
   if (typeof signIn === "object" ? typeof signIn.tokenPath !== "string" || !signIn.tokenPath.startsWith("/") : !["auto", "tapedb", "development"].includes(signIn))
-    throw new TypeError('withStudio: signIn must be "auto", "tapedb", "development" or { tokenPath: "/…" }');
+    throw new TypeError('cms studio: signIn must be "auto", "tapedb", "development" or { tokenPath: "/…" }');
   const extension = options.extension;
-  if (extension && typeof extension.javascript !== "string") throw new TypeError("withStudio: extension must be the bundle from cms-studio.gen.ts ({ javascript, css? })");
+  if (extension && typeof extension.javascript !== "string") throw new TypeError("cms studio: extension must be the bundle from tapedb/cms-studio.gen.ts ({ javascript, css? })");
   const config = JSON.stringify({ types: options.types, signIn, brand: client, extension: Boolean(extension) }, (_key, value) =>
     value instanceof RegExp ? { source: value.source, flags: value.flags } : value,
   );
@@ -151,22 +150,19 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
         })
       : null;
 
-  // "auto" asks the wrapped Worker, in process, whether it serves TapeDB's auth.
+  // "auto" asks TapeDB, in process, whether it serves its auth.
   let resolved: Promise<string> | null = signIn === "auto" ? null : Promise.resolve(JSON.stringify(signIn));
-  const resolveSignIn = (request: Request, env: any, ctx: any) =>
+  const resolveSignIn = (request: Request, env: any, ctx: any, handler: Handler) =>
     (resolved ??= Promise.resolve(handler.fetch(new Request(new URL("/api/auth/get-session", request.url)), env, ctx))
       .then((r) => (r.ok && (r.headers.get("content-type") ?? "").includes("json") ? "tapedb" : "development"))
       .catch(() => "development")
       .then((mode) => JSON.stringify(mode)));
 
-  return {
-    // The wrapped Worker's other handlers (scheduled, queue) pass through.
-    ...handler,
-    async fetch(request, env, ctx) {
+  return async (request, env, ctx, handler) => {
       const url = new URL(request.url);
       if (request.method === "GET" && (url.pathname === path || url.pathname.startsWith(`${path}/`))) {
         const rest = url.pathname.slice(path.length);
-        if (rest === "/content.json") return new Response(config.replace('"signIn":"auto"', `"signIn":${await resolveSignIn(request, env, ctx)}`), { headers: { "content-type": "application/json; charset=utf-8" } });
+        if (rest === "/content.json") return new Response(config.replace('"signIn":"auto"', `"signIn":${await resolveSignIn(request, env, ctx, handler)}`), { headers: { "content-type": "application/json; charset=utf-8" } });
         if (rest === "" || rest === "/") return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": csp } });
         if (rest === "/app.js") return new Response(STUDIO_JS, { headers: { "content-type": "text/javascript; charset=utf-8" } });
         if (rest === "/studio.css") return new Response(css, { headers: { "content-type": "text/css; charset=utf-8" } });
@@ -175,16 +171,15 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
           if (bytes) return new Response(bytes, { headers: { "content-type": "font/woff2", "cache-control": "public, max-age=31536000, immutable" } });
         }
         if (rest === "/share") return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": csp, "referrer-policy": "no-referrer", "x-robots-tag": "noindex" } });
-        if (rest === "/share/data") return shareData(request, env, ctx, url);
-        if (rest === "/share/file") return shareFile(request, env, ctx, url);
+        if (rest === "/share/data") return shareData(request, env, ctx, url, handler);
+        if (rest === "/share/file") return shareFile(request, env, ctx, url, handler);
         if (rest === "/extension.js" && extension) return new Response(extension.javascript, { headers: { "content-type": "text/javascript; charset=utf-8" } });
         if (rest === "/extension.css" && extension?.css) return new Response(extension.css, { headers: { "content-type": "text/css; charset=utf-8" } });
         if (rest === "/brand/logo.svg") return svg(logo) ?? new Response("Not found", { status: 404 });
         if (rest === "/brand/icon.svg") return svg(icon) ?? new Response("Not found", { status: 404 });
       }
       if (request.method === "POST" && url.pathname === `${path}/share`) return makeShare(request, env, url);
-      return handler.fetch(request, env, ctx);
-    },
+      return null;
   };
 
   /** POST <path>/share { workspace, type, id, hours? } with the person's claim: a signed preview link. */
@@ -209,7 +204,7 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
   }
 
   /** The draft (or, without one, the published document) a preview link points at, with reference labels. */
-  async function shareData(request: Request, env: any, ctx: any, url: URL) {
+  async function shareData(request: Request, env: any, ctx: any, url: URL, handler: Handler) {
     const share = await verifyShare(env.TAPEDB_CLAIM_SECRET, url.searchParams.get("t"));
     if (!share) return Response.json({ error: "expired_or_invalid", message: "This preview link has expired or is not valid." }, { status: 404 });
     const fields = options.types[share.type];
@@ -237,7 +232,7 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
   }
 
   /** An image in the shared document: public files only, through the file route. */
-  async function shareFile(request: Request, env: any, ctx: any, url: URL) {
+  async function shareFile(request: Request, env: any, ctx: any, url: URL, handler: Handler) {
     const share = await verifyShare(env.TAPEDB_CLAIM_SECRET, url.searchParams.get("t"));
     const file = url.searchParams.get("path") ?? "";
     if (!share || !file.startsWith("public/") || file.includes("..")) return new Response("Not found", { status: 404 });

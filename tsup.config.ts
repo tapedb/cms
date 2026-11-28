@@ -10,12 +10,12 @@ export default defineConfig([
     external: [/^@tapedb\//],
   },
   {
-    // The command line: tapedb-cms studio build.
-    entry: { cli: "src/cli.ts" },
+    // The command-line half, loaded by the tapedb CLI: add, build, tapedb cms import.
+    entry: { tapedb: "src/tapedb.ts" },
     format: ["esm"],
+    dts: true,
     target: "node22",
     platform: "node",
-    banner: { js: "#!/usr/bin/env node" },
     external: ["esbuild", /^@tapedb\//],
   },
   {

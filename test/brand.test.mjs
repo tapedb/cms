@@ -1,7 +1,13 @@
 // The studio's branding: tapedb's identity by default, the app's own when given.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { withStudio } from "../src/studio-route.ts";
+import { studioRoutes } from "../src/studio-route.ts";
+
+// A studio in front of a stand-in for TapeDB: its routes, then the rest.
+const withStudio = (next, options) => {
+  const routes = studioRoutes(options);
+  return { fetch: async (request, env, ctx) => (await routes(request, env, ctx, next)) ?? next.fetch(request, env, ctx) };
+};
 
 const types = { post: { title: { kind: "string", required: true } } };
 const next = { fetch: () => new Response("app", { status: 200 }) };
@@ -74,7 +80,7 @@ test("a brand with a value the page can't use fails when the Worker starts", () 
   assert.throws(() => withStudio(next, { types, brand: { scheme: "sepia" } }), /scheme must be/);
 });
 
-test("sign-in: \"auto\" asks the wrapped Worker whether it serves TapeDB's auth", async () => {
+test("sign-in: \"auto\" asks TapeDB whether it serves TapeDB's auth", async () => {
   const withAuth = { fetch: (r) => (new URL(r.url).pathname === "/api/auth/get-session" ? Response.json(null) : new Response("app")) };
   const without = { fetch: () => new Response("Not found", { status: 404 }) };
   assert.equal((await (await get(withStudio(withAuth, { types }), "/cms/content.json")).json()).signIn, "tapedb");

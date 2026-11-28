@@ -15,7 +15,6 @@ export const DEPLOYED = Boolean(process.env.CMS_URL);
 /** The webhook secret: wrangler.jsonc's local value, or the deployment's. */
 /** A deployment's development claim route answers only with this run's token. */
 const devTokenHeader = process.env.CMS_DEV_TOKEN ? { "x-tapedb-dev-token": process.env.CMS_DEV_TOKEN } : {};
-export const HOOK_SECRET = process.env.CMS_HOOK_SECRET ?? "local-hook-secret-not-for-deployment";
 
 export function startDev() {
   let dev;

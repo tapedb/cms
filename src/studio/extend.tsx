@@ -1,6 +1,6 @@
 /**
  * Studio extensions: an app's own field inputs, previews and front-page
- * panels, written in `cms.studio.tsx` and built by `tapedb-cms studio build`.
+ * panels, written in `tapedb.cms.tsx` and built by the tapedb CLI (dev, deploy, `tapedb build`).
  *
  * The extension is a separate script. It shares the studio's React and the
  * studio SDK through `globalThis.__tapedbCms.modules`: the build maps

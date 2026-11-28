@@ -1,31 +1,10 @@
 import { studio } from "@tapedb/tapedb/studio";
 import { defineTapeDB } from "@tapedb/tapedb/worker";
 
-import { type StudioBrand, withDelivery, withStudio } from "../src/worker.ts";
-import { studioExtension } from "./cms-studio.gen";
-import schema, { contentTypes } from "./tapedb.schema";
+import { cms, type StudioBrand } from "../src/worker.ts";
+import { studioExtension } from "./tapedb/cms-studio.gen";
+import schema, { content } from "./tapedb.schema";
 import { migrations } from "./tapedb/migrations.gen";
-
-// Set at build time by wrangler's `define` (wrangler.jsonc under tapedb dev, a
-// generated config for a deployment): where this Worker is reachable, and the
-// secret that signs the change webhooks it sends itself.
-declare const __CMS_PUBLIC_URL__: string | undefined;
-declare const __CMS_HOOK_SECRET__: string | undefined;
-const publicUrl = typeof __CMS_PUBLIC_URL__ === "string" ? __CMS_PUBLIC_URL__ : undefined;
-const hookSecret = typeof __CMS_HOOK_SECRET__ === "string" ? __CMS_HOOK_SECRET__ : undefined;
-const types = Object.keys(contentTypes);
-
-const tapedb = defineTapeDB({
-  schema,
-  migrations,
-  // Development and test deployments only: POST /_tapedb/claim. Refused when
-  // ENVIRONMENT is "production".
-  devClaims: true,
-  studio,
-  webhooks: publicUrl && hookSecret ? [{ url: `${publicUrl}/_cms/hook`, events: ["create", "update", "delete"], models: [...types, "cmsRelease"], secret: hookSecret }] : [],
-});
-
-export const WorkspaceRoom = tapedb.WorkspaceRoom;
 
 // The same content under the app's own name, colours and type, at /newsroom.
 const newsroom = {
@@ -40,8 +19,18 @@ const newsroom = {
   radius: { control: 8, panel: 12 },
 } satisfies StudioBrand;
 
-// The studio at /cms in tapedb's identity; the newsroom's at /newsroom, with
-// its own inputs, preview and panel (cms.studio.tsx); the delivery routes;
-// then TapeDB.
-const delivery = withDelivery(tapedb.worker as any, hookSecret ? { hookSecret, types: contentTypes } : null, { origin: publicUrl });
-export default withStudio(withStudio(delivery, { types: contentTypes, path: "/newsroom", brand: newsroom, extension: studioExtension }), { types: contentTypes });
+const tapedb = defineTapeDB({
+  schema,
+  migrations,
+  // Development and test deployments only: POST /_tapedb/claim. Refused when
+  // ENVIRONMENT is "production".
+  devClaims: true,
+  studio,
+  // The studio at /cms in tapedb's identity, and the newsroom's at /newsroom,
+  // with its own inputs, preview and panel (tapedb.cms.tsx); the delivery
+  // routes; scheduled publishing on the Worker's cron.
+  extensions: [cms({ content, studio: [{}, { path: "/newsroom", brand: newsroom, extension: studioExtension }] })],
+});
+
+export const WorkspaceRoom = tapedb.WorkspaceRoom;
+export default tapedb.worker;

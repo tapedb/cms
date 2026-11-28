@@ -1,12 +1,12 @@
 /**
- * The delivery path: anonymous, cached reads of published content and images,
- * served by the CMS Worker without going through the workspace for each read.
+ * The CMS, as a TapeDB extension:
  *
- *   POST /_cms/hook                      TapeDB change webhooks (signed). A published
- *                                        document is written to the CONTENT bucket; an
- *                                        unpublished or deleted one is removed. Writes are
- *                                        ordered by `rev`, so a late or repeated delivery
- *                                        never replaces a newer revision.
+ *   defineTapeDB({ schema, migrations, extensions: [cms({ content, studio: { extension: studioExtension } })] })
+ *
+ * It serves the studio (at /cms unless told otherwise), and the delivery path:
+ * anonymous, cached reads of published content and images, served without
+ * going through the workspace for each read.
+ *
  *   GET  /content/:ws/:type/:id          the published document, as JSON
  *   GET  /content/:ws/:type?slug=:slug   the same, by slug
  *   GET  /content/:ws/:type              published documents of a type, a page at a time:
@@ -18,140 +18,47 @@
  *                                        cropped around the focal point (fx, fy in 0-1),
  *                                        by the Images binding
  *
+ * TapeDB hands it every change to a content type or a release, in order, after
+ * the write commits. A published document is written to the CONTENT bucket; an
+ * unpublished or deleted one is removed. Writes are ordered by `rev`, so a
+ * repeated delivery never replaces a newer revision.
  *
- * Scheduled releases: webhooks for `cmsRelease` keep a list of scheduled
+ * Scheduled releases: changes to `cmsRelease` keep a list of scheduled
  * releases in the CONTENT bucket (`schedule/<ws>/<release>`); the Worker's
- * cron (`scheduled`) and `POST /_cms/tick` (signed like a webhook) publish the
- * ones that are due, acting as the editor who scheduled each. A release whose
- * documents moved since they were added is not published: it is unscheduled
- * and carries `scheduleError`.
+ * cron publishes the ones that are due, acting as the editor who scheduled
+ * each. A release whose documents moved since they were added is not
+ * published: it is unscheduled and carries `scheduleError`. Outside
+ * production, `POST /_cms/tick { now? }` runs the same pass on demand.
  *
  * Responses are kept in the Workers Cache API for MAX_AGE seconds and carry
- * `x-cms-cache: hit|miss`. A webhook purges the cached response in the colo it
- * lands in; other colos serve theirs until MAX_AGE runs out.
+ * `x-cms-cache: hit|miss`. A change purges the cached document in the colo it
+ * is handled in; other colos serve theirs until MAX_AGE runs out.
  */
-import { signRoleClaim } from "@tapedb/tapedb/worker";
+import type { ExtensionContext, TapeDBExtension } from "@tapedb/tapedb/worker";
 import { createCms } from "./client.ts";
-import { column, type ContentTypes, type FieldDef } from "./content.ts";
-import { inProcessClient } from "./in-process.ts";
-import { verifySignature } from "./signature.ts";
-export { signPayload, verifySignature } from "./signature.ts";
-export { withStudio, type StudioBrand, type StudioExtensionBundle, type StudioOptions, type StudioSignIn } from "./studio-route.ts";
+import { column, type Content, type ContentTypes, type FieldDef } from "./content.ts";
+import { applyChange, CACHE_ORIGIN, docKey, fieldsOf, LISTABLE, scheduleKey, slugKey } from "./content-store.ts";
+export { applyChange } from "./content-store.ts";
+import { type Routes, studioRoutes, type StudioOptions } from "./studio-route.ts";
+export type { StudioBrand, StudioExtensionBundle, StudioOptions, StudioSignIn } from "./studio-route.ts";
 
 const MAX_AGE = 10;
 const USER = 1;
 
-export interface DeliveryOptions {
-  /** HMAC secret of the webhook (the same string given to defineTapeDB's webhooks). */
-  hookSecret: string;
-  /**
-   * The content types (`content.types`), or just their names. With the
-   * definitions, lists can filter and sort by boolean, select, date, number,
-   * slug and reference fields, and `expand` can resolve references.
-   */
-  types: ContentTypes | string[];
-}
-
-/** Fields a list can filter and sort by: small values kept beside each stored document. */
-const LISTABLE = new Set(["boolean", "select", "date", "number", "slug", "reference"]);
-
-function typeNames(types: DeliveryOptions["types"]) {
-  return Array.isArray(types) ? types : Object.keys(types);
-}
-
-function fieldsOf(types: DeliveryOptions["types"], type: string): Record<string, FieldDef> {
-  return Array.isArray(types) ? {} : (types[type] ?? {});
-}
-
-/** The listable values of a row, as R2 custom metadata (2 KiB in all, so each value is capped). */
-function listMeta(fields: Record<string, FieldDef>, row: Record<string, any>) {
-  const out: Record<string, unknown> = {};
-  for (const [name, def] of Object.entries(fields)) {
-    if (!LISTABLE.has(def.kind)) continue;
-    const v = row[column(name, def)];
-    if (v === null || v === undefined) continue;
-    out[name] = typeof v === "string" ? v.slice(0, 120) : v;
-  }
-  return JSON.stringify(out);
-}
 
 type Env = Record<string, any>;
-type Handler = {
-  fetch: (request: Request, env: Env, ctx: any) => Promise<Response> | Response;
-  scheduled?: (controller: any, env: Env, ctx: any) => Promise<void> | void;
-};
+type Handler = { fetch: (request: Request, env: Env, ctx: any) => Promise<Response> | Response };
+/** In-process requests to TapeDB need an origin; this one never leaves the Worker. */
+const INTERNAL_ORIGIN = "https://tapedb.internal";
 const EDITOR = 3;
-const scheduleKey = (ws: string, release: string) => `schedule/${ws}/${release}`;
-
-const docKey = (ws: string, type: string, id: string) => `content/${ws}/${type}/${id}.json`;
-const slugKey = (ws: string, type: string, slug: string) => `content/${ws}/${type}/slug/${encodeURIComponent(slug)}`;
-
 const json = (status: number, value: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json; charset=utf-8", ...headers } });
 
-async function purge(origin: string, paths: string[]) {
-  const cache = (globalThis as any).caches?.default;
-  if (!cache) return;
-  await Promise.all(paths.map((p) => cache.delete(new Request(origin + p))));
-}
-
-async function handleHook(request: Request, env: Env, options: DeliveryOptions) {
-  const body = await request.text();
-  if (!(await verifySignature(options.hookSecret, request.headers.get("x-tapedb-signature"), body))) {
-    return json(401, { error: "bad_signature" });
-  }
-  const event = JSON.parse(body) as { workspaceId: string; model: string; op: string; row: Record<string, any> | null };
-  if (event.model === "cmsRelease" && event.row) {
-    const key = scheduleKey(event.workspaceId, event.row.id);
-    const r = event.row;
-    if (event.op !== "delete" && r.state === "open" && typeof r.scheduledAt === "number" && r.scheduledBy) {
-      await env.CONTENT.put(key, JSON.stringify({ at: r.scheduledAt, by: r.scheduledBy }), { customMetadata: { at: String(r.scheduledAt) } });
-      return json(200, { scheduled: r.scheduledAt });
-    }
-    await env.CONTENT.delete(key);
-    return json(200, { unscheduled: true });
-  }
-  if (!typeNames(options.types).includes(event.model) || !event.row) return json(200, { ignored: true });
-  const { workspaceId: ws, model: type, row } = event;
-  const key = docKey(ws, type, row.id);
-  const stored = await env.CONTENT.head(key);
-  const storedRev = stored ? Number(stored.customMetadata?.rev ?? 0) : 0;
-  const origin = new URL(request.url).origin;
-  const paths = [`/content/${ws}/${type}/${row.id}`];
-  const oldSlug = stored?.customMetadata?.slug;
-  if (oldSlug) paths.push(`/content/${ws}/${type}?slug=${encodeURIComponent(oldSlug)}`);
-
-  if (event.op === "delete") {
-    await env.CONTENT.delete([key, ...(oldSlug ? [slugKey(ws, type, oldSlug)] : [])]);
-    await purge(origin, paths);
-    return json(200, { removed: true });
-  }
-  // A late or repeated delivery of an older revision changes nothing.
-  if (typeof row.rev !== "number" || row.rev <= storedRev) return json(200, { stale: true, storedRev });
-
-  if (row.publishedAt == null) {
-    // Unpublished: keep a tombstone with the rev so an older publish arriving late cannot bring it back.
-    await env.CONTENT.put(key, "null", { customMetadata: { rev: String(row.rev), slug: "" } });
-    if (oldSlug) await env.CONTENT.delete(slugKey(ws, type, oldSlug));
-  } else {
-    const slug = typeof row.slug === "string" ? row.slug : "";
-    await env.CONTENT.put(key, JSON.stringify(row), {
-      httpMetadata: { contentType: "application/json" },
-      customMetadata: { rev: String(row.rev), slug, publishedAt: String(row.publishedAt), fields: listMeta(fieldsOf(options.types, type), row) },
-    });
-    if (oldSlug && oldSlug !== slug) await env.CONTENT.delete(slugKey(ws, type, oldSlug));
-    if (slug) {
-      await env.CONTENT.put(slugKey(ws, type, slug), row.id);
-      paths.push(`/content/${ws}/${type}?slug=${encodeURIComponent(slug)}`);
-    }
-  }
-  await purge(origin, paths);
-  return json(200, { stored: row.rev });
-}
-
 async function cached(request: Request, ctx: any, produce: () => Promise<Response>) {
   const cache = (globalThis as any).caches?.default;
-  const hit = cache ? await cache.match(request) : undefined;
+  const url = new URL(request.url);
+  const key = new Request(CACHE_ORIGIN + url.pathname + url.search);
+  const hit = cache ? await cache.match(key) : undefined;
   if (hit) {
     const response = new Response(hit.body, hit);
     response.headers.set("x-cms-cache", "hit");
@@ -162,7 +69,7 @@ async function cached(request: Request, ctx: any, produce: () => Promise<Respons
   // Copy: a response from a binding (Images) has immutable headers.
   const fresh = new Response(produced.body, produced);
   fresh.headers.set("cache-control", `public, max-age=${MAX_AGE}`);
-  if (cache) ctx.waitUntil(cache.put(request, fresh.clone()));
+  if (cache) ctx.waitUntil(cache.put(key, fresh.clone()));
   fresh.headers.set("x-cms-cache", "miss");
   return fresh;
 }
@@ -229,10 +136,11 @@ async function listEntries(env: Env, ws: string, type: string) {
 
 const matches = (value: unknown, wanted: string) => (typeof value === "boolean" ? String(value) === wanted : typeof value === "number" ? value === Number(wanted) : value === wanted);
 
-async function handleContent(request: Request, env: Env, ctx: any, options: DeliveryOptions, parts: string[]) {
+async function handleContent(request: Request, env: Env, ctx: any, types: ContentTypes, parts: string[]) {
   const [ws, type, id] = parts;
-  if (!ws || !type || !typeNames(options.types).includes(type)) return json(404, { error: "not_found" });
-  const fields = fieldsOf(options.types, type);
+  if (!ws || !type || !(type in types)) return json(404, { error: "not_found" });
+  if (!env.CONTENT) return json(501, { error: "content_binding_missing" });
+  const fields = fieldsOf(types, type);
   const q = new URL(request.url).searchParams;
   const expandNames = (q.get("expand") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   for (const n of expandNames) if (fields[n]?.kind !== "reference") return json(400, { error: "bad_expand", message: `${n} is not a reference field of ${type}` });
@@ -281,7 +189,7 @@ async function handleContent(request: Request, env: Env, ctx: any, options: Deli
   });
 }
 
-async function handleImage(request: Request, env: Env, ctx: any, tapedb: Handler, parts: string[]) {
+async function handleImage(request: Request, env: Env, ctx: any, tapedb: ExtensionContext, parts: string[]) {
   if (!env.IMAGES) return json(501, { error: "images_binding_missing" });
   const [ws, ...rest] = parts;
   const path = rest.join("/");
@@ -294,13 +202,8 @@ async function handleImage(request: Request, env: Env, ctx: any, tapedb: Handler
   const format = q.get("f") === "png" ? "image/png" : q.get("f") === "jpeg" ? "image/jpeg" : "image/webp";
   return cached(request, ctx, async () => {
     // Read the original through TapeDB's file route as a reader: file rules decide what is public.
-    const { token } = await signRoleClaim(env.TAPEDB_CLAIM_SECRET, { sub: "cms-delivery", workspaceId: ws, role: USER, ttlSeconds: 60 });
-    const origin = new URL(request.url).origin;
-    const original = await tapedb.fetch(
-      new Request(`${origin}/engine/workspaces/${ws}/files/${path}`, { headers: { authorization: `Bearer ${token}` } }),
-      env,
-      ctx,
-    );
+    const token = await tapedb.signClaim(ws, { sub: "cms-delivery", role: USER, ttlSeconds: 60 });
+    const original = await tapedb.fetch(new Request(`${INTERNAL_ORIGIN}/engine/workspaces/${ws}/files/${path}`, { headers: { authorization: `Bearer ${token}` } }));
     if (!original.ok || !original.body) return json(original.status === 403 ? 404 : original.status, { error: "not_found" });
     const transform: Record<string, unknown> = { fit: "cover" };
     if (width) transform.width = width;
@@ -315,11 +218,8 @@ async function handleImage(request: Request, env: Env, ctx: any, tapedb: Handler
   });
 }
 
-/**
- * Publishes the scheduled releases that are due. `origin` is where this Worker
- * answers; the TapeDB routes are called in process.
- */
-export async function runSchedule(tapedb: Handler, env: Env, ctx: any, types: ContentTypes, origin: string, now = Date.now()) {
+/** Publishes the scheduled releases that are due, through TapeDB in process. */
+export async function runSchedule(tapedb: Handler, env: Env, ctx: any, types: ContentTypes, now = Date.now()) {
   const due: { ws: string; release: string; by: string }[] = [];
   let cursor: string | undefined;
   do {
@@ -338,14 +238,15 @@ export async function runSchedule(tapedb: Handler, env: Env, ctx: any, types: Co
   const results: { workspace: string; release: string; published: boolean; error?: string }[] = [];
   for (const { ws, release, by } of due) {
     // Act as the editor who scheduled it: the rules check their role now, and the revisions carry their name.
-    const db = inProcessClient(tapedb, env, ctx, types, origin, ws, { sub: by, role: EDITOR });
+    const { inProcessClient } = await import("./in-process.ts");
+    const db = inProcessClient(tapedb, env, ctx, types, INTERNAL_ORIGIN, ws, { sub: by, role: EDITOR });
     try {
       const row = await db.cmsRelease.findUnique({ where: { id: release } });
       if (!row || row.state !== "open" || row.scheduledAt == null || row.scheduledAt > now) {
         if (!row || row.state !== "open" || row.scheduledAt == null) await env.CONTENT.delete(scheduleKey(ws, release));
         continue;
       }
-      await createCms(db, { types, models: {} }, { sub: by }).releases.publish(release, now);
+      await createCms(db, { types }, { sub: by }).releases.publish(release, now);
       await env.CONTENT.delete(scheduleKey(ws, release));
       results.push({ workspace: ws, release, published: true });
     } catch (error) {
@@ -362,28 +263,52 @@ export async function runSchedule(tapedb: Handler, env: Env, ctx: any, types: Co
   return results;
 }
 
-/** Wraps the TapeDB Worker with the delivery routes and the release scheduler. */
-export function withDelivery(tapedb: Handler, options: DeliveryOptions | null, scheduler: { origin?: string } = {}): Handler {
-  const types = options && !Array.isArray(options.types) ? options.types : null;
+export interface CmsExtensionOptions {
+  /** The content types: `defineContent({...})`, also given to `schema(models, { extensions: [content] })`. */
+  content: Content<ContentTypes>;
+  /**
+   * The studio: where it is served, how people sign in, the brand and the
+   * app's studio extension (tapedb.cms.tsx). Several studios over the same
+   * content, at different paths, as an array. `false` serves none.
+   */
+  studio?: StudioOptions | readonly StudioOptions[] | false;
+}
+
+/** The CMS extension for `defineTapeDB({ extensions: [cms({ content })] })`. */
+export function cms(options: CmsExtensionOptions): TapeDBExtension {
+  const types = options.content?.types;
+  if (!types || typeof types !== "object") throw new TypeError("cms: content must be the result of defineContent({...})");
+  const studios = options.studio === false ? [] : Array.isArray(options.studio) ? options.studio : [options.studio ?? {}];
+  const paths = studios.map((s) => (s.path ?? "/cms").replace(/\/$/, ""));
+  if (new Set(paths).size !== paths.length) throw new TypeError("cms: two studios have the same path");
+  const routes: Routes[] = studios.map((s) => studioRoutes({ ...(s as StudioOptions), types }));
   return {
-    async scheduled(controller, env, ctx) {
-      if (!types || !scheduler.origin) return;
-      await runSchedule(tapedb, env, ctx, types, scheduler.origin, controller?.scheduledTime ?? Date.now());
+    name: "cms",
+    changes: {
+      models: [...Object.keys(types), "cmsRelease"],
+      events: ["create", "update", "delete"],
+      handle: async (event, env) => {
+        await applyChange(event, env, types);
+      },
     },
-    async fetch(request, env, ctx) {
+    async fetch(request, env, ctx, tapedb) {
+      const engine: Handler = { fetch: (r) => tapedb.fetch(r) };
       const url = new URL(request.url);
       const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
-      if (options && url.pathname === "/_cms/hook" && request.method === "POST") return handleHook(request, env, options);
-      if (options && url.pathname === "/_cms/tick" && request.method === "POST") {
-        const body = await request.text();
-        if (!(await verifySignature(options.hookSecret, request.headers.get("x-tapedb-signature"), body))) return json(401, { error: "bad_signature" });
-        if (!types) return json(400, { error: "types_needed", message: "scheduling needs the content types in withDelivery's options" });
-        const at = Number((JSON.parse(body || "{}") as { now?: number }).now ?? Date.now());
-        return json(200, { results: await runSchedule(tapedb, env, ctx, types, url.origin, at) });
+      if (request.method === "GET" && parts[0] === "content") return handleContent(request, env, ctx, types, parts.slice(1));
+      if (request.method === "GET" && parts[0] === "img") return handleImage(request, env, ctx, tapedb, parts.slice(1));
+      if (request.method === "POST" && url.pathname === "/_cms/tick" && env.ENVIRONMENT !== "production") {
+        const body = (await request.json().catch(() => ({}))) as { now?: number };
+        return json(200, { results: await runSchedule(engine, env, ctx, types, Number(body.now ?? Date.now())) });
       }
-      if (options && parts[0] === "content" && request.method === "GET") return handleContent(request, env, ctx, options, parts.slice(1));
-      if (parts[0] === "img" && request.method === "GET") return handleImage(request, env, ctx, tapedb, parts.slice(1));
-      return tapedb.fetch(request, env, ctx);
+      for (const route of routes) {
+        const response = await route(request, env, ctx, engine);
+        if (response) return response;
+      }
+      return null;
+    },
+    async scheduled(controller, env, ctx, tapedb) {
+      await runSchedule({ fetch: (r) => tapedb.fetch(r) }, env, ctx, types, controller?.scheduledTime ?? Date.now());
     },
   };
 }

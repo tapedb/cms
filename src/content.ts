@@ -27,6 +27,7 @@
  * already the writer's, for at most LOCK_MS.
  */
 import { check, fileCheck, filter, model, role, t } from "@tapedb/tapedb/schema";
+import type { SchemaExtension } from "@tapedb/tapedb/schema";
 
 // Role levels (WORKSPACE_ROLE_LEVELS): readers are users, contributors are
 // members (they write drafts and release versions), editors publish, admins delete.
@@ -39,7 +40,7 @@ type Base = {
   label?: string;
   /** A line of help under the label. */
   description?: string;
-  /** A custom input registered in the studio extension (cms.studio.tsx) under this name. */
+  /** A custom input registered in the studio extension (tapedb.cms.tsx) under this name. */
   input?: string;
 };
 export type FieldDef =
@@ -342,32 +343,39 @@ export function compile(types: ContentTypes) {
 }
 
 export interface Content<T extends ContentTypes = ContentTypes> {
+  /** Names the CMS among the schema's extensions. */
+  name: "cms";
   /** The content types as defined. */
   types: T;
-  /** The compiled models, to pass to TapeDB's `schema()`. */
+  /** The compiled models: documents, drafts, revisions, versions, releases and people. */
   models: Record<string, any>;
+  /** The rules for files under public/, where the studio keeps images. */
+  files: NonNullable<SchemaExtension["files"]>;
 }
 
 /**
- * Defines the content types:
+ * Defines the content types, and the models and file rules the CMS adds to
+ * the schema:
  *
  *   export const content = defineContent({
  *     post: { title: field.string({ required: true }), body: field.richText() },
  *   });
- *   export default schema(content.models, { files: publicFiles });
+ *   export default schema(appModels, { extensions: [content] });
  */
 export function defineContent<T extends ContentTypes>(types: T): Content<T> {
-  return { types, models: compile(types) };
+  return { name: "cms", types, models: compile(types), files: contentFiles };
 }
 
+
 /**
- * File rules for the CMS: files under public/ are readable by any claim (the
- * delivery path serves them), the rest by contributors and up. Contributors
+ * The CMS's file rules, for files under public/ (the app's own rules cover
+ * the rest): any claim reads them, as the delivery path does; contributors
  * upload new images to public/media/ and delete their own uploads; editors
- * write and delete anything.
+ * write and delete anything there.
  */
-export const publicFiles: { read: any; write: any; delete: any } = {
-  read: fileCheck(({ auth, file }) => file.path.startsWith("public/") || auth.role >= MEMBER),
+const contentFiles: NonNullable<SchemaExtension["files"]> = {
+  prefix: "public/",
+  read: fileCheck(() => true),
   write: fileCheck(
     ({ auth, file, existing }) =>
       auth.role >= EDITOR || (auth.role >= MEMBER && !existing && file.path.startsWith("public/media/") && (file.contentType ?? "").startsWith("image/")),

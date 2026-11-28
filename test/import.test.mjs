@@ -94,17 +94,17 @@ test("drafts without --publish, and images uploaded to the media library", async
   assert.equal((await ed.$files.list({ prefix: "public/media/bo/" })).length, 1);
 });
 
-test("the command line imports a file", () => {
+test("tapedb cms import imports a file", () => {
   const dir = mkdtempSync(join(tmpdir(), "cms-import-"));
   try {
     const file = join(dir, "records.ndjson");
     writeFileSync(file, records.map((r) => JSON.stringify(r)).join("\n"));
     const ws = dataset();
-    const out = execFileSync(
-      "node",
-      [new globalThis.URL("../src/cli.ts", import.meta.url).pathname, "import", file, "--url", URL, "--workspace", ws, "--content", new globalThis.URL("../example/tapedb.schema.ts", import.meta.url).pathname, "--dev", "importer", "--publish"],
-      { encoding: "utf8", env: { ...process.env } },
-    );
+    // In the example app, whose tapedb.schema.ts exports the content.
+    const out = execFileSync("npx", ["--no-install", "tapedb-cli", "cms", "import", file, "--url", URL, "--workspace", ws, "--dev", "importer", "--publish"], {
+      encoding: "utf8",
+      cwd: new globalThis.URL("../example", import.meta.url).pathname,
+    });
     assert.match(out, /imported 3: 3 created, 0 updated, 3 published, 0 images uploaded/);
     assert.equal(parseRecords(JSON.stringify(records)).length, 3);
   } finally {

@@ -1,0 +1,8 @@
+{
+  "name": "tapedb-cms-example-auth",
+  "private": true,
+  "type": "module",
+  "tapedb": {
+    "extensions": ["@tapedb/cms"]
+  }
+}

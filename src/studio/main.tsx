@@ -3,7 +3,7 @@
  * brand from `<base>/content.json`, signs the person in, connects a TapeDB
  * client to the workspace in `?workspace=`, and renders the studio.
  *
- * Sign-in (`signIn` in withStudio):
+ * Sign-in (`studio.signIn` in cms()):
  *   "tapedb"       TapeDB's built-in auth. Signed-out people go to the app's
  *                  `/auth` page (TapeDB's, or the app's own tapedb.auth.tsx)
  *                  and come back; the studio lists their workspaces and asks
@@ -233,7 +233,7 @@ function Connected({ config, session, extension }: { config: Config; session: Se
   const [db] = useState<any>(() => createClient({ schema: schema(compile(config.types)), url: location.origin, workspace: session.workspace, getToken: session.getToken, userId: session.sub }));
   const [cms] = useState(() => {
     // Every write goes through trackWrite, so the brand mark shows when one is in flight.
-    const raw: any = createCms(db, { types: config.types, models: {} }, { sub: session.sub });
+    const raw: any = createCms(db, { types: config.types }, { sub: session.sub });
     const wrap = (o: any): any =>
       Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "function" && k !== "revisions" ? (...a: unknown[]) => trackWrite(Promise.resolve((v as any)(...a))) : v && typeof v === "object" ? wrap(v) : v]));
     return wrap(raw);
