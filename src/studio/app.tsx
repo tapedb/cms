@@ -4,7 +4,8 @@
  * reader preview, a media library and a command palette. Everything is live:
  * other editors' saves, locks, publishes and whereabouts show as they happen.
  */
-import { CalendarClock, FileText, Home as HomeIcon, Image as ImageIcon, Plus, Search } from "lucide-react";
+import { CalendarClock, FileText, Home as HomeIcon, Image as ImageIcon, Plus, Search, Users } from "lucide-react";
+import { PeoplePage } from "./people.tsx";
 import { ReleasesPage } from "./releases.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BrandClient } from "../brand.ts";
@@ -27,6 +28,10 @@ export interface StudioProps {
   role: number;
   brand: BrandClient;
   extension: StudioExtension;
+  workspace: string;
+  claim: () => Promise<string>;
+  base: string;
+  signInMode: string;
   onSignOut?: () => void;
   /** "Sign out", or "Switch" for development sign-in. */
   signOutLabel?: string;
@@ -36,6 +41,7 @@ function readRoute(typeNames: string[]): Route {
   const q = new URLSearchParams(location.search);
   const view = q.get("view");
   if (view === "media") return { view: "media" };
+  if (view === "people") return { view: "people" };
   if (view === "releases") return { view: "releases", release: q.get("release") ?? undefined };
   const type = q.get("type");
   if (type && typeNames.includes(type)) return { view: "type", type, doc: q.get("doc") ?? undefined, preview: q.get("preview") === "1" };
@@ -45,7 +51,7 @@ function readRoute(typeNames: string[]): Route {
 function writeRoute(route: Route) {
   const url = new URL(location.href);
   for (const k of ["view", "type", "doc", "preview", "release"]) url.searchParams.delete(k);
-  if (route.view === "media") url.searchParams.set("view", "media");
+  if (route.view === "media" || route.view === "people") url.searchParams.set("view", route.view);
   if (route.view === "releases") {
     url.searchParams.set("view", "releases");
     if (route.release) url.searchParams.set("release", route.release);
@@ -90,7 +96,7 @@ function usePresenceRoom(db: Db, sub: string, name: string) {
   return { peers, setPresence };
 }
 
-export function Studio({ db, cms, types, sub, name, role, brand, extension, onSignOut, signOutLabel = "Sign out" }: StudioProps) {
+export function Studio({ db, cms, types, sub, name, role, brand, extension, workspace, claim, base, signInMode, onSignOut, signOutLabel = "Sign out" }: StudioProps) {
   const typeNames = Object.keys(types);
   const [route, setRoute] = useState(() => readRoute(typeNames));
   const [palette, setPalette] = useState(false);
@@ -136,7 +142,7 @@ export function Studio({ db, cms, types, sub, name, role, brand, extension, onSi
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const ctx = useMemo(() => ({ db, cms, types, sub, name, nameOf, role, peers, extension, setPresence, go, route, files }), [db, cms, types, sub, name, nameOf, role, peers, extension, setPresence, go, route, files]);
+  const ctx = useMemo(() => ({ db, cms, types, sub, name, nameOf, role, peers, extension, workspace, claim, base, signInMode, setPresence, go, route, files }), [db, cms, types, sub, name, nameOf, role, peers, extension, setPresence, go, route, files]);
   const ico = { size: 16, strokeWidth: 1.5 };
   const shell = route.view === "type" ? (route.preview && route.doc ? "studio focus" : "studio three") : route.view === "releases" ? "studio three" : "studio two";
   const releasesList = useLiveQuery<Row[]>(role >= MEMBER ? () => db.cmsRelease.findMany({ where: { state: "open" } }) : null, `open-releases:${role}`, []);
@@ -178,6 +184,12 @@ export function Studio({ db, cms, types, sub, name, role, brand, extension, onSi
             <ImageIcon {...ico} />
             Media
           </button>
+          {role >= 5 && signInMode === "tapedb" && (
+            <button className={route.view === "people" ? "type active" : "type"} onClick={() => go({ view: "people" })}>
+              <Users {...ico} />
+              People
+            </button>
+          )}
           <div className="who">
             <Avatar name={name} size={28} />
             <div className="who-text">
@@ -194,6 +206,7 @@ export function Studio({ db, cms, types, sub, name, role, brand, extension, onSi
         </nav>
         {route.view === "home" && <Home />}
         {route.view === "media" && <MediaLibrary />}
+        {route.view === "people" && <PeoplePage />}
         {route.view === "releases" && <ReleasesPage selected={route.release} />}
         {route.view === "type" && route.type && (
           <>

@@ -30,11 +30,10 @@
  * `x-cms-cache: hit|miss`. A webhook purges the cached response in the colo it
  * lands in; other colos serve theirs until MAX_AGE runs out.
  */
-import { createClient, MemoryOutbox } from "@tapedb/tapedb";
-import { schema as defineSchema } from "@tapedb/tapedb/schema";
 import { signRoleClaim } from "@tapedb/tapedb/worker";
 import { createCms } from "./client.ts";
-import { column, compile, type ContentTypes, type FieldDef } from "./content.ts";
+import { column, type ContentTypes, type FieldDef } from "./content.ts";
+import { inProcessClient } from "./in-process.ts";
 import { verifySignature } from "./signature.ts";
 export { signPayload, verifySignature } from "./signature.ts";
 export { withStudio, type StudioBrand, type StudioExtensionBundle, type StudioOptions, type StudioSignIn } from "./studio-route.ts";
@@ -337,22 +336,9 @@ export async function runSchedule(tapedb: Handler, env: Env, ctx: any, types: Co
   } while (cursor);
 
   const results: { workspace: string; release: string; published: boolean; error?: string }[] = [];
-  const compiled = defineSchema(compile(types));
   for (const { ws, release, by } of due) {
     // Act as the editor who scheduled it: the rules check their role now, and the revisions carry their name.
-    const db: any = createClient(
-      {
-        schema: compiled,
-        url: origin,
-        workspace: ws,
-        userId: by,
-        getToken: async () => (await signRoleClaim(env.TAPEDB_CLAIM_SECRET, { sub: by, workspaceId: ws, role: EDITOR, ttlSeconds: 60 })).token,
-      } as any,
-      {
-        fetch: async (url: string, init: any) => tapedb.fetch(new Request(url, init), env, ctx) as any,
-        outbox: new MemoryOutbox(),
-      } as any,
-    );
+    const db = inProcessClient(tapedb, env, ctx, types, origin, ws, { sub: by, role: EDITOR });
     try {
       const row = await db.cmsRelease.findUnique({ where: { id: release } });
       if (!row || row.state !== "open" || row.scheduledAt == null || row.scheduledAt > now) {

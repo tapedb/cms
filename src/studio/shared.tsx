@@ -22,6 +22,12 @@ export interface StudioContext {
   role: number;
   peers: Peer[];
   extension: StudioExtension;
+  /** The workspace, a fresh claim for it, and where the studio is served: for the studio's own routes. */
+  workspace: string;
+  claim: () => Promise<string>;
+  base: string;
+  /** How people signed in: "tapedb" has members to manage. */
+  signInMode: string;
   setPresence: (where: Partial<PresenceState>) => void;
   go: (route: Route) => void;
   route: Route;
@@ -29,7 +35,7 @@ export interface StudioContext {
 }
 
 export interface Route {
-  view: "home" | "type" | "media" | "releases";
+  view: "home" | "type" | "media" | "releases" | "people";
   release?: string;
   type?: string;
   doc?: string;
@@ -143,6 +149,7 @@ export function roleName(level: number) {
 
 export function errorText(error: unknown) {
   const e = error as { code?: string; message?: string };
+  if (/foreign key|restrict/i.test(e?.message ?? "")) return "Another document refers to this one; remove that reference first";
   if (e?.code === "permission_denied") return "Refused by the content rules: the document changed since you opened it, a field is invalid, or your role cannot do this";
   return (e?.message ?? String(error)).replace(/\.$/, "");
 }

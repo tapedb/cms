@@ -2,7 +2,7 @@
 import { Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { id as newId } from "@tapedb/tapedb";
-import { ago, EDITOR, errorText, FileImage, useStudio } from "./shared.tsx";
+import { ago, EDITOR, errorText, FileImage, MEMBER, useStudio } from "./shared.tsx";
 
 export const MEDIA_PREFIX = "public/media/";
 
@@ -24,8 +24,15 @@ function useMedia() {
       .then((all: StoredFile[]) => setFiles([...all].sort((a, b) => b.createdAt - a.createdAt)))
       .catch((e: unknown) => setError(errorText(e)));
   }, [db]);
+  // Files have no live list: refresh on a timer and when the window comes back.
   useEffect(() => {
     refresh();
+    const timer = setInterval(refresh, 10_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
   }, [refresh]);
   const upload = async (list: FileList | File[]) => {
     setError(undefined);
@@ -99,9 +106,9 @@ function useDrop(onFiles: (files: FileList) => void) {
 }
 
 export function MediaLibrary() {
-  const { role, nameOf } = useStudio();
+  const { role, nameOf, sub } = useStudio();
   const { files, error, upload, remove } = useMedia();
-  const canWrite = role >= EDITOR;
+  const canWrite = role >= MEMBER;
   const drop = useDrop((f) => canWrite && upload(f));
   return (
     <main className={drop.over ? "media dropping" : "media"} {...drop.props}>
@@ -126,7 +133,7 @@ export function MediaLibrary() {
                 {sizeOf(f.size)} · {nameOf(f.uploadedBy)}, {ago(f.createdAt)}
               </span>
             </figcaption>
-            {canWrite && (
+            {(role >= EDITOR || f.uploadedBy === sub) && (
               <button className="quiet icon media-delete" aria-label={`Delete ${fileName(f.path)}`} title="Delete" onClick={() => remove(f.path)}>
                 <Trash2 size={16} strokeWidth={1.5} />
               </button>
@@ -141,7 +148,7 @@ export function MediaLibrary() {
 export function MediaPicker({ onPick, onClose }: { onPick: (path: string) => void; onClose: () => void }) {
   const { role } = useStudio();
   const { files, error, upload } = useMedia();
-  const canWrite = role >= EDITOR;
+  const canWrite = role >= MEMBER;
   const pickUploaded = async (f: FileList) => {
     const [first] = await upload(f);
     if (first) onPick(first);
@@ -165,7 +172,7 @@ export function MediaPicker({ onPick, onClose }: { onPick: (path: string) => voi
         </header>
         {error && <div className="notice error">{error}</div>}
         <div className="media-grid small">
-          {files && files.length === 0 && <div className="blank">{canWrite ? "No images yet. Upload one, or drop it here." : "No images yet. An editor can upload them."}</div>}
+          {files && files.length === 0 && <div className="blank">{canWrite ? "No images yet. Upload one, or drop it here." : "No images yet."}</div>}
           {(files ?? []).map((f) => (
             <button key={f.path} className="media-pick" onClick={() => onPick(f.path)} title={fileName(f.path)}>
               <FileImage path={f.path} className="thumb" />

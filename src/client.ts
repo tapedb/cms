@@ -118,6 +118,14 @@ export function createCms(db: Db, content: Content, options: CmsOptions) {
       ]);
     },
 
+    /**
+     * Deletes a document with its draft, revisions and release versions.
+     * Admins only. Refused while another document holds a strong reference to it.
+     */
+    delete(type: string, docId: string) {
+      return db[type].delete({ where: { id: docId } });
+    },
+
     /** Records the signed-in person's display name, once per name change. */
     async introduce(name: string) {
       const existing = await db.cmsPerson.findFirst({ where: { sub: options.sub } });

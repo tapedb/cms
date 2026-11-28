@@ -353,7 +353,17 @@ export function defineContent<T extends ContentTypes>(types: T): Content<T> {
   return { types, models: compile(types) };
 }
 
-/** File rules for the delivery path: files under public/ are readable by any claim; the rest by contributors and up. */
-export const publicFiles: { read: any } = {
+/**
+ * File rules for the CMS: files under public/ are readable by any claim (the
+ * delivery path serves them), the rest by contributors and up. Contributors
+ * upload new images to public/media/ and delete their own uploads; editors
+ * write and delete anything.
+ */
+export const publicFiles: { read: any; write: any; delete: any } = {
   read: fileCheck(({ auth, file }) => file.path.startsWith("public/") || auth.role >= MEMBER),
+  write: fileCheck(
+    ({ auth, file, existing }) =>
+      auth.role >= EDITOR || (auth.role >= MEMBER && !existing && file.path.startsWith("public/media/") && (file.contentType ?? "").startsWith("image/")),
+  ),
+  delete: fileCheck(({ auth, file }) => auth.role >= EDITOR || (auth.role >= MEMBER && file.uploadedBy === auth.sub)),
 };

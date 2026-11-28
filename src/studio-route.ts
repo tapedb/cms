@@ -12,7 +12,13 @@
  *   GET <path>/brand/icon.svg   the brand's tab icon, when given as SVG markup
  *   GET <path>/extension.js     the app's studio extension (cms.studio.tsx), when given
  *   GET <path>/extension.css    its stylesheet
+ *   POST <path>/share           a preview link for a document's draft (contributors and up)
+ *   GET <path>/share?t=…        the preview page; .../share/data and .../share/file serve it
  */
+import { signRoleClaim, verifyRoleClaim } from "@tapedb/tapedb/worker";
+import { column, draftId } from "./content.ts";
+import { inProcessClient } from "./in-process.ts";
+import { signShare, verifyShare } from "./share.ts";
 import { type Asset, asset, type BrandClient, brandCss, checkBrand, origins, type StudioBrand } from "./brand.ts";
 import type { ContentTypes } from "./content.ts";
 import { STUDIO_JS } from "./studio/bundle.gen.ts";
@@ -170,12 +176,73 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
           const bytes = font(rest.slice(7));
           if (bytes) return new Response(bytes, { headers: { "content-type": "font/woff2", "cache-control": "public, max-age=31536000, immutable" } });
         }
+        if (rest === "/share") return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": csp, "referrer-policy": "no-referrer", "x-robots-tag": "noindex" } });
+        if (rest === "/share/data") return shareData(request, env, ctx, url);
+        if (rest === "/share/file") return shareFile(request, env, ctx, url);
         if (rest === "/extension.js" && extension) return new Response(extension.javascript, { headers: { "content-type": "text/javascript; charset=utf-8" } });
         if (rest === "/extension.css" && extension?.css) return new Response(extension.css, { headers: { "content-type": "text/css; charset=utf-8" } });
         if (rest === "/brand/logo.svg") return svg(logo) ?? new Response("Not found", { status: 404 });
         if (rest === "/brand/icon.svg") return svg(icon) ?? new Response("Not found", { status: 404 });
       }
+      if (request.method === "POST" && url.pathname === `${path}/share`) return makeShare(request, env, url);
       return handler.fetch(request, env, ctx);
     },
   };
+
+  /** POST <path>/share { workspace, type, id, hours? } with the person's claim: a signed preview link. */
+  async function makeShare(request: Request, env: any, url: URL) {
+    const json = (status: number, value: unknown) => Response.json(value, { status });
+    const body = (await request.json().catch(() => null)) as { workspace?: string; type?: string; id?: string; hours?: number } | null;
+    if (!body?.workspace || !body.type || !body.id || !(body.type in options.types)) return json(400, { error: "bad_request" });
+    const bearer = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+    let claim: { sub: string; role: number };
+    try {
+      claim = (await verifyRoleClaim(bearer, env, body.workspace)) as any;
+    } catch {
+      return json(401, { error: "unauthorized" });
+    }
+    if (claim.role < 2) return json(403, { error: "forbidden", message: "contributors and up make preview links" });
+    const hours = Math.min(Math.max(Number(body.hours ?? 72) || 72, 1), 24 * 30);
+    const exp = Date.now() + hours * 3600_000;
+    const token = await signShare(env.TAPEDB_CLAIM_SECRET, { ws: body.workspace, type: body.type, id: body.id, exp, by: claim.sub });
+    return json(200, { url: `${url.origin}${path}/share?t=${token}`, token, expiresAt: exp });
+  }
+
+  /** The draft (or, without one, the published document) a preview link points at, with reference labels. */
+  async function shareData(request: Request, env: any, ctx: any, url: URL) {
+    const share = await verifyShare(env.TAPEDB_CLAIM_SECRET, url.searchParams.get("t"));
+    if (!share) return Response.json({ error: "expired_or_invalid", message: "This preview link has expired or is not valid." }, { status: 404 });
+    const fields = options.types[share.type];
+    if (!fields) return Response.json({ error: "not_found" }, { status: 404 });
+    // Read as a contributor named after the link's maker: what they could see, nothing more.
+    const db = inProcessClient(handler, env, ctx, options.types, url.origin, share.ws, { sub: share.by, role: 2 });
+    try {
+      const [doc, draft] = await Promise.all([db[share.type].findUnique({ where: { id: share.id } }), db[`${share.type}Draft`].findUnique({ where: { id: draftId(share.id) } })]);
+      if (!doc) return Response.json({ error: "not_found" }, { status: 404 });
+      const row = draft ?? doc;
+      const names: Record<string, string> = {};
+      for (const [name, def] of Object.entries(fields)) {
+        if (def.kind !== "reference") continue;
+        const target = row[column(name, def)];
+        if (!target) continue;
+        const t = (await db[`${def.to}Draft`].findUnique({ where: { id: draftId(target) } })) ?? (await db[def.to].findUnique({ where: { id: target } }));
+        const label = t && Object.entries(options.types[def.to] ?? {}).find(([, d]) => d.kind === "string");
+        if (t && label) names[name] = String(t[label[0]] ?? "");
+      }
+      return Response.json({ type: share.type, row, published: doc.publishedAt != null ? doc : null, which: draft ? "draft" : "published", names, expiresAt: share.exp }, { headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } });
+    } finally {
+      db.$close?.();
+    }
+  }
+
+  /** An image in the shared document: public files only, through the file route. */
+  async function shareFile(request: Request, env: any, ctx: any, url: URL) {
+    const share = await verifyShare(env.TAPEDB_CLAIM_SECRET, url.searchParams.get("t"));
+    const file = url.searchParams.get("path") ?? "";
+    if (!share || !file.startsWith("public/") || file.includes("..")) return new Response("Not found", { status: 404 });
+    const { token } = await signRoleClaim(env.TAPEDB_CLAIM_SECRET, { sub: "cms-preview", workspaceId: share.ws, role: 1 as any, ttlSeconds: 60 });
+    const res = await handler.fetch(new Request(`${url.origin}/engine/workspaces/${share.ws}/files/${file.split("/").map(encodeURIComponent).join("/")}`, { headers: { authorization: `Bearer ${token}` } }), env, ctx);
+    if (!res.ok) return new Response("Not found", { status: 404 });
+    return new Response(res.body, { headers: { "content-type": res.headers.get("content-type") ?? "application/octet-stream", "cache-control": "private, max-age=300" } });
+  }
 }

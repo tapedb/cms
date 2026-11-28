@@ -365,4 +365,21 @@ button .state { color: inherit; font-size: inherit; }
 .menu button:hover:not(:disabled) { background: var(--raised); }
 .notice.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, transparent); }
 .dialog > footer input[type="datetime-local"] { height: 32px; min-width: 0; }
+
+.share-link span { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.share-link input { height: 30px; font: 12px/16px var(--mono); }
+.notice.confirm { align-items: center; }
+button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+button.danger:hover:not(:disabled) { background: var(--danger); filter: brightness(1.08); }
+.share { min-height: 100vh; background: var(--card); }
+.share-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.share-bar .brand { margin: 0; }
+.share-note { font: 500 12px/16px var(--mono); color: var(--text-3); }
+.share-body { padding-bottom: 64px; }
+
+.people { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; max-width: 1120px; align-items: start; }
+.people .rows select { width: auto; height: 32px; }
+.row-sub.mono, .user-id { font: 12px/16px var(--mono); }
+.add-member { display: flex; flex-direction: column; gap: 12px; }
+.add-member label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); }
 `;

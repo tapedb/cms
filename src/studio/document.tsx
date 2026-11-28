@@ -1,5 +1,5 @@
 /** One document: the form, its history, the review sheet and the reader preview. */
-import { AlertCircle, CalendarClock, CalendarPlus, Eye, History as HistoryIcon, PanelRightClose, Send, X } from "lucide-react";
+import { AlertCircle, CalendarClock, CalendarPlus, Eye, History as HistoryIcon, Link2, PanelRightClose, Send, Trash2, X } from "lucide-react";
 import { AddToRelease, localInput } from "./releases.tsx";
 import { type ReactNode, useEffect, useState } from "react";
 import { column, draftId, type FieldDef, type ImageValue, validate } from "../content.ts";
@@ -31,13 +31,27 @@ import {
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 export function DocumentEditor({ type, id, preview }: { type: string; id: string; preview: boolean }) {
-  const { cms, types, role, peers, go, setPresence, nameOf } = useStudio();
+  const { cms, types, role, peers, go, setPresence, nameOf, base, workspace, claim } = useStudio();
   const fields = types[type];
   const { doc, draft } = useDocument(type, id);
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   const [panel, setPanel] = useState<"history" | "review" | null>(null);
   const [menu, setMenu] = useState(false);
+  const [shared, setShared] = useState<{ url: string; expiresAt: number } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const share = () =>
+    run("Making a preview link", async () => {
+      const r = await fetch(`${base}/share`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${await claim()}` },
+        body: JSON.stringify({ workspace, type, id, hours: 72 }),
+      });
+      const body: any = await r.json();
+      if (!r.ok) throw new Error(body?.message ?? `preview link refused (${r.status})`);
+      setShared(body);
+      await navigator.clipboard?.writeText(body.url).catch(() => {});
+    });
   const [flash, setFlash] = useState<string>();
   useEffect(() => {
     if (!flash) return;
@@ -126,6 +140,16 @@ export function DocumentEditor({ type, id, preview }: { type: string; id: string
           {draft && published && <button onClick={() => run("Discarding", () => cms.discard(type, id))}>Discard changes</button>}
           {!draft && role >= MEMBER && <button onClick={() => run("Opening a draft", () => cms.draft(type, id))}>Edit</button>}
           {role >= MEMBER && (
+            <button className="quiet icon" aria-label="Share a preview link" title="Share a preview link" onClick={share}>
+              <Link2 {...ico} />
+            </button>
+          )}
+          {role >= 5 && (
+            <button className="quiet icon" aria-label="Delete document" title="Delete document" onClick={() => setConfirmDelete(true)}>
+              <Trash2 {...ico} />
+            </button>
+          )}
+          {role >= MEMBER && (
             <span className="menu-anchor">
               <button className={menu ? "quiet icon on" : "quiet icon"} aria-label="Add to release" title="Add to release" aria-expanded={menu} onClick={() => setMenu(!menu)}>
                 <CalendarPlus {...ico} />
@@ -163,6 +187,34 @@ export function DocumentEditor({ type, id, preview }: { type: string; id: string
       {flash && (
         <div className="notice ok" role="status">
           {flash}
+        </div>
+      )}
+      {shared && (
+        <div className="notice ok share-link" role="status">
+          <Link2 {...ico} />
+          <span>
+            Preview link copied; anyone with it can read this draft until {stamp(shared.expiresAt)}.
+            <input readOnly value={shared.url} onFocus={(e) => e.target.select()} aria-label="Preview link" />
+          </span>
+          <button className="quiet icon" aria-label="Dismiss" onClick={() => setShared(null)}>
+            <X {...ico} />
+          </button>
+        </div>
+      )}
+      {confirmDelete && (
+        <div className="notice error confirm">
+          <AlertCircle {...ico} />
+          <span className="grow">Delete “{title || "Untitled"}” with its draft and history? Readers lose it at once. This cannot be undone.</span>
+          <button onClick={() => setConfirmDelete(false)}>Cancel</button>
+          <button
+            className="danger"
+            onClick={async () => {
+              setConfirmDelete(false);
+              if (await run("Deleting", () => cms.delete(type, id))) go({ view: "type", type });
+            }}
+          >
+            Delete
+          </button>
         </div>
       )}
       {panel === "history" && <Revisions type={type} id={id} canRestore={role >= MEMBER} onError={setError} onClose={() => setPanel(null)} />}
@@ -414,8 +466,7 @@ function ReviewSheet(props: { type: string; doc: Row; draft: Row; problems: stri
 
 /** The document as a reader sees it: the draft, or the published revision. */
 function Preview({ type, doc, draft }: { type: string; doc: Row; draft: Row | null }) {
-  const { types, db, role, extension } = useStudio();
-  const Custom = extension.previews?.[type];
+  const { types, db, role } = useStudio();
   const fields = types[type];
   const published = doc.publishedAt != null;
   const [which, setWhich] = useState<"draft" | "published">(draft ? "draft" : "published");
@@ -425,7 +476,6 @@ function Preview({ type, doc, draft }: { type: string; doc: Row; draft: Row | nu
   const row = which === "draft" && draft ? draft : doc;
   useNow(10_000);
 
-  const label = labelField(fields);
   const refs = Object.entries(fields).filter(([, d]) => d.kind === "reference") as [string, Extract<FieldDef, { kind: "reference" }>][];
   const [names, setNames] = useState<Record<string, string>>({});
   const refKey = refs.map(([n, d]) => `${n}=${row[column(n, d)] ?? ""}`).join();
@@ -443,12 +493,6 @@ function Preview({ type, doc, draft }: { type: string; doc: Row; draft: Row | nu
       live = false;
     };
   }, [refKey, which]);
-
-  const image = Object.entries(fields).find(([, d]) => d.kind === "image");
-  const cover = image ? (row[image[0]] as ImageValue | null) : null;
-  const dek = Object.entries(fields).find(([n, d]) => n !== label && d.kind === "string" && typeof row[n] === "string" && row[n]);
-  const byline = refs.map(([n]) => names[n] && (n === "author" ? `By ${names[n]}` : `${capital(n)}: ${names[n]}`)).filter(Boolean);
-  const body = Object.entries(fields).filter(([, d]) => d.kind === "richText");
 
   return (
     <aside className="preview">
@@ -468,29 +512,48 @@ function Preview({ type, doc, draft }: { type: string; doc: Row; draft: Row | nu
       </header>
       {which === "published" && !published ? (
         <div className="blank">Not published yet</div>
-      ) : Custom ? (
-        <article className="reader custom">
-          <Custom type={type} row={row} which={which === "draft" && draft ? "draft" : "published"} published={published ? doc : null} />
-        </article>
       ) : (
-        <article className="reader">
-          <div className="kicker">{capital(type)}</div>
-          <h1>{(label && row[label]) || "Untitled"}</h1>
-          {dek && <p className="dek">{row[dek[0]]}</p>}
-          {byline.length > 0 && <p className="byline">{byline.join(" · ")}</p>}
-          {cover && (
-            <figure>
-              <FileImage path={cover.path} alt={cover.alt} className="cover" style={{ objectPosition: `${(cover.x ?? 0.5) * 100}% ${(cover.y ?? 0.5) * 100}%` }} />
-              {cover.alt && <figcaption>{cover.alt}</figcaption>}
-            </figure>
-          )}
-          {body.map(([n]) => (
-            <div key={n} className="reader-body">
-              <RichText doc={row[n]} />
-            </div>
-          ))}
-        </article>
+        <ReaderArticle type={type} row={row} names={names} which={which === "draft" && draft ? "draft" : "published"} published={published ? doc : null} />
       )}
     </aside>
+  );
+}
+
+/** A document as a reader sees it: the extension's preview for its type, or the generic one. */
+export function ReaderArticle({ type, row, names, which, published }: { type: string; row: Row; names: Record<string, string>; which: "draft" | "published"; published: Row | null }) {
+  const { types, extension } = useStudio();
+  const Custom = extension.previews?.[type];
+  const fields = types[type];
+  if (Custom)
+    return (
+      <article className="reader custom">
+        <Custom type={type} row={row} which={which} published={published} />
+      </article>
+    );
+  const label = labelField(fields);
+  const refs = Object.entries(fields).filter(([, d]) => d.kind === "reference");
+  const image = Object.entries(fields).find(([, d]) => d.kind === "image");
+  const cover = image ? (row[image[0]] as ImageValue | null) : null;
+  const dek = Object.entries(fields).find(([n, d]) => n !== label && d.kind === "string" && typeof row[n] === "string" && row[n]);
+  const byline = refs.map(([n]) => names[n] && (n === "author" ? `By ${names[n]}` : `${capital(n)}: ${names[n]}`)).filter(Boolean);
+  const body = Object.entries(fields).filter(([, d]) => d.kind === "richText");
+  return (
+    <article className="reader">
+      <div className="kicker">{capital(type)}</div>
+      <h1>{(label && row[label]) || "Untitled"}</h1>
+      {dek && <p className="dek">{row[dek[0]]}</p>}
+      {byline.length > 0 && <p className="byline">{byline.join(" · ")}</p>}
+      {cover && (
+        <figure>
+          <FileImage path={cover.path} alt={cover.alt} className="cover" style={{ objectPosition: `${(cover.x ?? 0.5) * 100}% ${(cover.y ?? 0.5) * 100}%` }} />
+          {cover.alt && <figcaption>{cover.alt}</figcaption>}
+        </figure>
+      )}
+      {body.map(([n]) => (
+        <div key={n} className="reader-body">
+          <RichText doc={row[n]} />
+        </div>
+      ))}
+    </article>
   );
 }

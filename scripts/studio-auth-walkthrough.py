@@ -86,6 +86,17 @@ with sync_playwright() as p:
     bea.goto(f"{BASE}/cms?workspace={checks['workspace']}")
     bea.wait_for_selector(".home .tally-card", timeout=20000)
     checks["beaRole"] = bea.inner_text(".who-role")
+    checks["beaPeopleNav"] = bea.locator("nav .type:has-text('People')").count()
+
+    # Ada, the owner, makes Bea an editor on the People page.
+    ada.click("nav .type:has-text('People')")
+    ada.wait_for_selector(f".people li:has-text('bea-{tag}')")
+    ada.select_option(f".people li:has-text('bea-{tag}') select", "3")
+    ada.wait_for_selector(".notice.ok:has-text('is now Editor')")
+    ada.screenshot(path=f"{out}/a5-people.png")
+    bea.reload()
+    bea.wait_for_selector(".home .tally-card", timeout=20000)
+    checks["beaPromoted"] = bea.inner_text(".who-role")
     bea.click("nav .type:has-text('Author')")
     bea.wait_for_selector(".list li")
     checks["beaSees"] = bea.inner_text(".list li .by")
@@ -104,6 +115,8 @@ assert checks["who"].startswith("ada-"), checks["who"]
 assert checks["editedBy"].startswith("Edited by ada-"), checks["editedBy"]
 assert checks["added"] == 200, checks["added"]
 assert checks["beaRole"] == "Contributor", checks["beaRole"]
+assert checks["beaPeopleNav"] == 0
+assert checks["beaPromoted"] == "Editor", checks["beaPromoted"]
 assert checks["beaSees"].split("\n")[-1].startswith("ada-"), checks["beaSees"]
 assert checks["signedOut"] is None
 assert not [l for l in logs if l[1] in ("pageerror", "error")], logs

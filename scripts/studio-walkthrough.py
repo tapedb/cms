@@ -233,6 +233,19 @@ with sync_playwright() as p:
     nora.wait_for_selector(".panel:has-text('Content health') .nw-muted:not(:has-text('Checking')), .panel:has-text('Content health') .nw-health")
     checks["nwHealth"] = nora.inner_text(".panel:has-text('Content health') .panel-body")
     nora.screenshot(path=f"{out}/13-newsroom-home.png")
+    # A preview link: anyone with it reads the draft, no account needed.
+    alex.click("nav .type:has-text('Post')")
+    alex.click(".list li:has-text('Hello again, World')")
+    alex.click(".actions button[aria-label='Share a preview link']")
+    link = alex.get_attribute(".share-link input", "value") or alex.input_value(".share-link input")
+    guest = ctx().new_page()
+    watch(guest, "guest")
+    guest.goto(link)
+    guest.wait_for_selector(".share .reader h1")
+    checks["shared"] = guest.inner_text(".share .reader h1")
+    checks["shareNote"] = guest.inner_text(".share-note")
+    guest.screenshot(path=f"{out}/16-preview-link.png")
+
     # Releases: two authors into one release, published together; a third scheduled from the review sheet.
     for who in ["Grace Hopper", "Alan Kay"]:
         alex.click("nav .type:has-text('Author')")
@@ -308,6 +321,8 @@ assert checks["accentCode"] == "#5b3fa6", checks["accentCode"]
 assert "Featured" in checks["nwPreview"] and "FEATURES" in checks["nwPreview"].upper() and "Hello again, World" in checks["nwPreview"], checks["nwPreview"]
 assert checks["nwAccent"] == "rgb(91, 63, 166)", checks["nwAccent"]
 assert "Every published post" in checks["nwHealth"] or "Hello" in checks["nwHealth"], checks["nwHealth"]
+assert checks["shared"] == "Hello again, World", checks["shared"]
+assert checks["shareNote"].startswith("Unpublished draft"), checks["shareNote"]
 assert checks["releaseItems"] == 2, checks["releaseItems"]
 assert checks["scheduled"].startswith("Publishes "), checks["scheduled"]
 print("studio walkthrough: ok")

@@ -26,6 +26,7 @@ import { compile, type ContentTypes } from "../content.ts";
 import { Studio } from "./app.tsx";
 import { BrandMark, DEFAULT_BRAND, trackWrite } from "./brand.tsx";
 import { loadExtension, type StudioExtension } from "./extend.tsx";
+import { SharePage } from "./share.tsx";
 import { roleName } from "./shared.tsx";
 
 type SignIn = "auto" | "tapedb" | "development" | { tokenPath: string };
@@ -93,6 +94,11 @@ async function boot() {
   const raw: any = await fetch(`${base}/content.json`).then((r) => r.json());
   const config: Config = { base, types: revive(raw.types), signIn: raw.signIn ?? "auto", brand: { ...DEFAULT_BRAND, ...raw.brand }, extension: Boolean(raw.extension) };
   const extension = config.extension ? await loadExtension(`${base}/extension.js`) : {};
+  const share = new URL(location.href).searchParams.get("t");
+  if (location.pathname.endsWith("/share") && share) {
+    createRoot(document.getElementById("cms")!).render(<SharePage config={config} extension={extension} token={share} />);
+    return;
+  }
   createRoot(document.getElementById("cms")!).render(
     <StrictMode>
       <Boot config={config} extension={extension} />
@@ -231,7 +237,7 @@ function Connected({ config, session, extension }: { config: Config; session: Se
       Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "function" && k !== "revisions" ? (...a: unknown[]) => trackWrite(Promise.resolve((v as any)(...a))) : v && typeof v === "object" ? wrap(v) : v]));
     return wrap(raw);
   });
-  return <Studio db={db} cms={cms} types={config.types} sub={session.sub} name={session.name} role={session.role} brand={config.brand} extension={extension} onSignOut={session.signOut} signOutLabel={session.signOutLabel} />;
+  return <Studio db={db} cms={cms} types={config.types} sub={session.sub} name={session.name} role={session.role} brand={config.brand} extension={extension} workspace={session.workspace} claim={session.getToken} base={config.base} signInMode={typeof config.signIn === "string" ? config.signIn : "token"} onSignOut={session.signOut} signOutLabel={session.signOutLabel} />;
 }
 
 function WorkspacePicker({ brand, me, workspaces, onPick }: { brand: BrandClient; me: { id: string; name: string }; workspaces: { id: string; role: number }[]; onPick: (id: string) => void }) {
@@ -242,8 +248,11 @@ function WorkspacePicker({ brand, me, workspaces, onPick }: { brand: BrandClient
       <BrandMark brand={brand} />
       <h1>{workspaces.length ? "Choose a workspace" : "Create a workspace"}</h1>
       <p>
-        Signed in as {me.name}. {workspaces.length ? "You are a member of these:" : "You are not a member of a workspace yet. Create one, or ask an owner to add you."}
+        Signed in as {me.name}. {workspaces.length ? "You are a member of these:" : "You are not a member of a workspace yet. Create one, or ask an owner to add you with your user id:"}
       </p>
+      {!workspaces.length && (
+        <input className="user-id" readOnly value={me.id} aria-label="Your user id" onFocus={(e) => e.target.select()} />
+      )}
       {workspaces.length > 0 && (
         <ul className="workspaces">
           {workspaces.map((w) => (
