@@ -1,7 +1,8 @@
 /**
- * tapedb-cms: builds the studio extension.
+ * tapedb-cms: builds the studio extension and imports content.
  *
  *   npx tapedb-cms studio build [cms.studio.tsx] [--out cms-studio.gen.ts]
+ *   npx tapedb-cms import records.ndjson --url … --workspace … --token …
  *
  * Bundles the extension for the browser with esbuild (install it in the app:
  * `npm i -D esbuild`) and writes a module exporting `studioExtension`
@@ -60,10 +61,70 @@ async function buildStudioExtension(entry: string, out: string) {
   return { bytes: javascript.length + (css?.length ?? 0) };
 }
 
+const USAGE = `Usage:
+  tapedb-cms studio build [cms.studio.tsx] [--out cms-studio.gen.ts]
+  tapedb-cms import <records.ndjson|.json> --url <worker> --workspace <id> [--content ./tapedb.schema.ts]
+                    [--publish] [--dry-run] (--token <editor claim> | --dev <name>)`;
+
+function flag(args: string[], name: string) {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+}
+
+/** tapedb-cms import: records into a workspace through the content rules, as the claim's subject. */
+async function runImport(args: string[]) {
+  const file = args.find((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--") );
+  const url = flag(args, "url");
+  const workspace = flag(args, "workspace");
+  const contentPath = resolve(flag(args, "content") ?? "tapedb.schema.ts");
+  const token = flag(args, "token") ?? process.env.TAPEDB_TOKEN;
+  const dev = flag(args, "dev");
+  if (!file || !url || !workspace || (!token && !dev)) throw new Error(USAGE);
+  const { readFile } = await import("node:fs/promises");
+  const { createClient, MemoryOutbox } = await import("@tapedb/tapedb");
+  const { schema } = await import("@tapedb/tapedb/schema");
+  const { importContent, parseRecords } = await import("./import.ts");
+  const mod: any = await import(contentPath);
+  const content = mod.content ?? mod.default?.content;
+  if (!content?.types) throw new Error(`${contentPath} must export \`content\` (from defineContent)`);
+  const sub = dev ?? JSON.parse(Buffer.from(token!.split(".")[1]!, "base64url").toString()).sub;
+  const getToken = async () => {
+    if (token) return token;
+    const r = await fetch(`${url}/_tapedb/claim`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(process.env.TAPEDB_DEV_CLAIMS_TOKEN ? { "x-tapedb-dev-token": process.env.TAPEDB_DEV_CLAIMS_TOKEN } : {}) },
+      body: JSON.stringify({ workspaceId: workspace, sub: dev, role: 3 }),
+    });
+    if (!r.ok) throw new Error(`development claim refused (${r.status}); use --token in production`);
+    return ((await r.json()) as { token: string }).token;
+  };
+  const db: any = createClient({ schema: schema(content.models), url, workspace, getToken, userId: sub } as any, { outbox: new MemoryOutbox() } as any);
+  const records = parseRecords(await readFile(file, "utf8"));
+  const report = await importContent(db, content, records, {
+    sub,
+    dryRun: args.includes("--dry-run"),
+    publish: args.includes("--publish"),
+    readFile: async (p) => new Blob([await readFile(resolve(p))]),
+    onProgress: (done, total) => process.stdout.write(`\r${done}/${total}`),
+  });
+  db.$close?.();
+  if (report.problems.length) {
+    console.error(`\n${report.problems.length} problem${report.problems.length === 1 ? "" : "s"}; nothing was written:`);
+    for (const p of report.problems.slice(0, 50)) console.error(`  record ${p.record}${p.type ? ` (${p.type} ${p.id})` : ""}: ${p.message}`);
+    process.exit(1);
+  }
+  console.log(
+    args.includes("--dry-run")
+      ? `${records.length} records check out; nothing was written (--dry-run)`
+      : `\nimported ${records.length}: ${report.created} created, ${report.updated} updated, ${report.published} published, ${report.images} images uploaded`,
+  );
+}
+
 async function main(argv: string[]) {
   const [group, command, ...rest] = argv;
+  if (group === "import") return runImport([command!, ...rest].filter((a) => a !== undefined));
   if (group !== "studio" || command !== "build") {
-    console.log("Usage: tapedb-cms studio build [cms.studio.tsx] [--out cms-studio.gen.ts]");
+    console.log(USAGE);
     process.exit(group ? 1 : 0);
   }
   const outFlag = rest.indexOf("--out");

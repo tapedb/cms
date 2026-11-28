@@ -2,7 +2,7 @@ import { defineConfig } from "tsup";
 
 export default defineConfig([
   {
-    entry: { index: "src/index.ts", client: "src/client.ts", worker: "src/worker.ts", delivery: "src/delivery.ts" },
+    entry: { index: "src/index.ts", client: "src/client.ts", worker: "src/worker.ts", delivery: "src/delivery.ts", import: "src/import.ts" },
     format: ["esm"],
     dts: true,
     clean: true,
@@ -16,7 +16,7 @@ export default defineConfig([
     target: "node22",
     platform: "node",
     banner: { js: "#!/usr/bin/env node" },
-    external: ["esbuild"],
+    external: ["esbuild", /^@tapedb\//],
   },
   {
     // @tapedb/cms/react (rich text and images in a React site) and
