@@ -1,6 +1,8 @@
 # @tapedb/cms
 
-A content backend on [TapeDB](https://github.com/tapedb/tapedb): content types defined in code, drafts, publishing, releases, revisions, roles and a cached delivery path, running in your own Cloudflare account.
+A content management system on [TapeDB](https://github.com/tapedb/tapedb), running in your own Cloudflare account: content types defined in code, drafts and publishing with revisions, releases and scheduled publishing, real-time co-editing, an editing studio you can brand and extend, a cached delivery path with a typed SDK for websites, and an importer.
+
+Everything is enforced on the server: TapeDB's rules check every write inside its transaction (roles, validation, revision order, locks), so the studio, a script and an API client all meet the same rules.
 
 ## Content types
 
@@ -64,14 +66,17 @@ The rules run on the server, inside the write's transaction:
 - A strong reference is a foreign key: its target cannot be deleted while referenced. A weak reference may point at nothing.
 - Published slugs are unique per type.
 - Rich-text fields are locked per editor while they are edited (30 seconds, renewed by the editor). A write to a locked field from anyone else is refused.
-- A revision is written in the writer's own name and never changes.
+- A revision is written in the writer's own name and never changes; a draft records its last editor, also only in the writer's own name.
+- Only editors schedule, in their own name; a release publishes only if its documents are still at the revisions they were added at.
+- Files under `public/` are readable by anyone (the delivery path serves them); contributors add new images under `public/media/` and delete their own.
 
 | Role | Can |
 | --- | --- |
 | user | read published documents |
-| member | read and write drafts and release versions |
-| editor | publish, unpublish, publish releases |
+| member (contributor) | read and write drafts and release versions, upload images, make preview links |
+| editor | publish, unpublish, publish and schedule releases, manage all media |
 | admin | delete documents |
+| owner | manage members (with TapeDB sign-in) |
 
 ## Operations
 
@@ -95,7 +100,41 @@ await cms.restore("post", id, 1);   // revision 1's values into the draft
 const release = await cms.releases.create("Spring");
 await cms.releases.add(release, "post", id, { title: "Spring" });
 await cms.releases.publish(release); // every version in one transaction
+await cms.releases.schedule(release, Date.parse("2026-12-01T09:00:00Z"));
+
+await cms.delete("post", id);       // admins; refused while another document refers to it
 ```
+
+A release version records its document's revision when it is added; if the document is published separately in the meantime, the release is refused until the version is added again, so a release never overwrites newer work.
+
+### Scheduled publishing
+
+An editor schedules a release (or, from the studio's review sheet, a single document). `withDelivery` keeps the schedule from TapeDB's webhooks for `cmsRelease` and publishes what is due from the Worker's cron, acting as the editor who scheduled it, so their role is checked at that moment and the revisions carry their name. A release that can no longer publish cleanly is unscheduled and carries `scheduleError`.
+
+```ts
+// worker.ts
+defineTapeDB({ webhooks: [{ url: `${publicUrl}/_cms/hook`, models: [...types, "cmsRelease"], secret, events: ["create", "update", "delete"] }] });
+export default withDelivery(tapedb.worker, { hookSecret, types: content.types }, { origin: publicUrl });
+```
+
+```jsonc
+// wrangler.jsonc
+"triggers": { "crons": ["* * * * *"] }
+```
+
+`POST /_cms/tick`, signed like a webhook, runs the same check on demand.
+
+### Co-editing
+
+Rich-text fields default to one editor at a time: a lock taken on focus, renewed while typing, released on blur, and enforced by the rules. `field.richText({ collaborative: true })` lets several people edit at once: each editor holds a [Yjs](https://yjs.dev) document, changes travel on a TapeDB broadcast topic and merge as they type, and the merged state is saved beside the field so later editors continue the same history. A change made outside co-editing (a restore, an import) restarts every editor from it.
+
+### Importing
+
+```sh
+npx tapedb-cms import records.ndjson --url https://cms.example.com --workspace <id> --token <editor claim> --publish
+```
+
+One record per line (or a JSON array): `{ "type": "post", "id": "<source id>", "fields": { … } }`. References are `{ "ref": "<source id>" }`; rich text is ProseMirror JSON, `{ "markdown": "…" }` or plain text; images are `{ "url" | "file", "alt" }` and are uploaded to the media library. Every record is checked against the content types before anything is written, and all problems are listed at once (`--dry-run` stops there). Documents keep their source ids where they can, so a second run updates them. `@tapedb/cms/import` exposes the same as `importContent(db, content, records, options)`.
 
 Each operation is one transaction. A refused write rejects with TapeDB's `permission_denied`.
 
@@ -118,8 +157,12 @@ At `/cms?workspace=<id>`:
 - **Preview** (`⌘.`): the document as a reader sees it, beside the form, live, switching between the draft and the published revision.
 - **Media**: images uploaded to the workspace's files under `public/media/`, which `/img` serves to websites. An `image` field holds `{ path, alt, x, y }`; clicking the image sets the focal point, and the field shows the wide, square and tall crops it produces.
 - **Jump to** (`⌘K`): any document, type or action by name.
+- **Releases**: documents grouped to publish together, now or at a set time; "Add to release" on any document, "Schedule" in the review sheet.
+- **Preview links**: a signed link (72 hours) to a draft, for someone without an account; it opens a read-only page in the studio's brand.
+- **People** (with TapeDB sign-in): members and roles; owners add and change them.
+- **Co-editing**: collaborative fields merge as people type, and the toolbar says who is editing with you.
 
-What each person can do follows the role rules above. Light and dark follow the system setting.
+Every control is the studio's own (listboxes, calendars, steppers, tooltips, scrollbars), so it looks and behaves the same in every browser and theme, with full keyboard use. What each person can do follows the role rules above. Light and dark follow the system setting.
 
 ### Branding
 
@@ -261,7 +304,8 @@ npm test              # the example app under tapedb dev
 npm run test:deployed # deploys the example to a temporary Worker, runs the tests, deletes it
 npm run build
 python3 scripts/studio-walkthrough.py        # with npm run dev: editors, a reader, the newsroom brand and extension
-python3 scripts/studio-auth-walkthrough.py   # with npm run dev:auth: built-in sign-in, workspaces, roles
+python3 scripts/studio-auth-walkthrough.py   # with npm run dev:auth: built-in sign-in, workspaces, roles, People
+python3 scripts/studio-coedit-walkthrough.py # with npm run dev: two browsers typing into one field
 ```
 
 `example/` is a complete app: its schema, Worker and migrations are what the tests run against. `example-auth/` serves the same content types with TapeDB's built-in auth on port 8794.
