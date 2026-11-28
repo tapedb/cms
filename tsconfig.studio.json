@@ -11,7 +11,10 @@
   "include": [
     "src/studio",
     "src/content.ts",
-    "src/client.ts"
+    "src/client.ts",
+    "src/react.tsx",
+    "src/delivery.ts",
+    "src/richtext.ts"
   ],
   "exclude": []
 }

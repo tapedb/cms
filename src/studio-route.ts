@@ -156,6 +156,8 @@ ${extension?.css ? `<link rel="stylesheet" href="${path}/extension.css">\n` : ""
       .then((mode) => JSON.stringify(mode)));
 
   return {
+    // The wrapped Worker's other handlers (scheduled, queue) pass through.
+    ...handler,
     async fetch(request, env, ctx) {
       const url = new URL(request.url);
       if (request.method === "GET" && (url.pathname === path || url.pathname.startsWith(`${path}/`))) {

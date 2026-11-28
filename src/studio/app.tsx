@@ -4,7 +4,8 @@
  * reader preview, a media library and a command palette. Everything is live:
  * other editors' saves, locks, publishes and whereabouts show as they happen.
  */
-import { FileText, Home as HomeIcon, Image as ImageIcon, Plus, Search } from "lucide-react";
+import { CalendarClock, FileText, Home as HomeIcon, Image as ImageIcon, Plus, Search } from "lucide-react";
+import { ReleasesPage } from "./releases.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BrandClient } from "../brand.ts";
 import type { ContentTypes } from "../content.ts";
@@ -35,6 +36,7 @@ function readRoute(typeNames: string[]): Route {
   const q = new URLSearchParams(location.search);
   const view = q.get("view");
   if (view === "media") return { view: "media" };
+  if (view === "releases") return { view: "releases", release: q.get("release") ?? undefined };
   const type = q.get("type");
   if (type && typeNames.includes(type)) return { view: "type", type, doc: q.get("doc") ?? undefined, preview: q.get("preview") === "1" };
   return { view: "home" };
@@ -42,8 +44,12 @@ function readRoute(typeNames: string[]): Route {
 
 function writeRoute(route: Route) {
   const url = new URL(location.href);
-  for (const k of ["view", "type", "doc", "preview"]) url.searchParams.delete(k);
+  for (const k of ["view", "type", "doc", "preview", "release"]) url.searchParams.delete(k);
   if (route.view === "media") url.searchParams.set("view", "media");
+  if (route.view === "releases") {
+    url.searchParams.set("view", "releases");
+    if (route.release) url.searchParams.set("release", route.release);
+  }
   if (route.view === "type" && route.type) {
     url.searchParams.set("type", route.type);
     if (route.doc) url.searchParams.set("doc", route.doc);
@@ -132,7 +138,9 @@ export function Studio({ db, cms, types, sub, name, role, brand, extension, onSi
 
   const ctx = useMemo(() => ({ db, cms, types, sub, name, nameOf, role, peers, extension, setPresence, go, route, files }), [db, cms, types, sub, name, nameOf, role, peers, extension, setPresence, go, route, files]);
   const ico = { size: 16, strokeWidth: 1.5 };
-  const shell = route.view === "type" ? (route.preview && route.doc ? "studio focus" : "studio three") : "studio two";
+  const shell = route.view === "type" ? (route.preview && route.doc ? "studio focus" : "studio three") : route.view === "releases" ? "studio three" : "studio two";
+  const releasesList = useLiveQuery<Row[]>(role >= MEMBER ? () => db.cmsRelease.findMany({ where: { state: "open" } }) : null, `open-releases:${role}`, []);
+  const scheduledCount = (releasesList ?? []).filter((r) => r.scheduledAt).length;
   const busyTypes = new Map<string, number>();
   for (const p of peers) if (!p.isSelf && p.type) busyTypes.set(p.type, (busyTypes.get(p.type) ?? 0) + 1);
 
@@ -158,6 +166,13 @@ export function Studio({ db, cms, types, sub, name, role, brand, extension, onSi
               {busyTypes.get(t) ? <span className="live-dot" title={`${busyTypes.get(t)} working here`} /> : null}
             </button>
           ))}
+          {role >= MEMBER && (
+            <button className={route.view === "releases" ? "type active" : "type"} onClick={() => go({ view: "releases" })}>
+              <CalendarClock {...ico} />
+              Releases
+              {scheduledCount > 0 && <span className="nav-count">{scheduledCount}</span>}
+            </button>
+          )}
           <div className="nav-label">Assets</div>
           <button className={route.view === "media" ? "type active" : "type"} onClick={() => go({ view: "media" })}>
             <ImageIcon {...ico} />
@@ -179,6 +194,7 @@ export function Studio({ db, cms, types, sub, name, role, brand, extension, onSi
         </nav>
         {route.view === "home" && <Home />}
         {route.view === "media" && <MediaLibrary />}
+        {route.view === "releases" && <ReleasesPage selected={route.release} />}
         {route.view === "type" && route.type && (
           <>
             {!(route.preview && route.doc) && <DocumentList type={route.type} selected={route.doc} />}

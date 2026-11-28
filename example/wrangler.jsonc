@@ -15,6 +15,8 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkspaceRoom"] }],
   "images": { "binding": "IMAGES" },
+  // Publishes scheduled releases once a minute.
+  "triggers": { "crons": ["* * * * *"] },
   "r2_buckets": [
     { "binding": "DATA", "bucket_name": "tapedb-cms-example-data" },
     { "binding": "FILES", "bucket_name": "tapedb-cms-example-files" },

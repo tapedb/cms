@@ -268,11 +268,16 @@ const personRules = {
 
 const releaseRules = {
   read: role("member"),
-  create: check(({ auth, data }: any) => auth.role >= MEMBER && (data?.state ?? "open") === "open"),
+  create: check(({ auth, data }: any) => auth.role >= MEMBER && (data?.state ?? "open") === "open" && data?.scheduledAt == null),
   // Only an open release changes, and only an editor publishes it, once.
   update: check(({ auth, row, data, changed }: any) => {
     if (!row || row.state !== "open") return false;
     if (changed?.includes("state")) return auth.role >= EDITOR && data?.state === "published" && typeof data?.publishedAt === "number";
+    // Scheduling is a promise to publish: editors only, signed by themselves.
+    if (changed?.includes("scheduledAt") || changed?.includes("scheduledBy")) {
+      if (auth.role < EDITOR) return false;
+      if (data?.scheduledAt != null && (typeof data.scheduledAt !== "number" || data.scheduledBy !== auth.sub)) return false;
+    }
     return auth.role >= MEMBER && !changed?.includes("publishedAt");
   }),
   delete: check(({ auth, row }: any) => auth.role >= MEMBER && row?.state === "open"),
@@ -304,12 +309,21 @@ export function compile(types: ContentTypes) {
       ...columns(fields, true, false),
       release: t.belongsTo("cmsRelease", { onDelete: "cascade" }),
       document: t.belongsTo(type, { onDelete: "cascade" }),
+      // The document's rev when the version was added: the release publishes
+      // only if the document is still at it.
+      baseRev: t.number().optional(),
     }).access(versionRules(fields));
   }
   models.cmsRelease = model({
     name: t.string(),
     state: t.enum(["open", "published"]).default("open").index(),
     publishedAt: t.number().optional(),
+    // A scheduled release is published at scheduledAt by the delivery Worker's
+    // scheduler, acting as the editor who scheduled it.
+    scheduledAt: t.number().optional().index(),
+    scheduledBy: t.string().optional(),
+    /** Why a scheduled publish did not happen (a document changed since it was added). */
+    scheduleError: t.string().optional(),
   }).access(releaseRules);
   // The people who work in the studio: their display name, written by each
   // person for themselves, so "edited by" shows a name rather than an id.

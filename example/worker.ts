@@ -22,7 +22,7 @@ const tapedb = defineTapeDB({
   // ENVIRONMENT is "production".
   devClaims: true,
   studio,
-  webhooks: publicUrl && hookSecret ? [{ url: `${publicUrl}/_cms/hook`, events: ["create", "update", "delete"], models: types, secret: hookSecret }] : [],
+  webhooks: publicUrl && hookSecret ? [{ url: `${publicUrl}/_cms/hook`, events: ["create", "update", "delete"], models: [...types, "cmsRelease"], secret: hookSecret }] : [],
 });
 
 export const WorkspaceRoom = tapedb.WorkspaceRoom;
@@ -43,5 +43,5 @@ const newsroom = {
 // The studio at /cms in tapedb's identity; the newsroom's at /newsroom, with
 // its own inputs, preview and panel (cms.studio.tsx); the delivery routes;
 // then TapeDB.
-const delivery = withDelivery(tapedb.worker as any, hookSecret ? { hookSecret, types } : null);
+const delivery = withDelivery(tapedb.worker as any, hookSecret ? { hookSecret, types: contentTypes } : null, { origin: publicUrl });
 export default withStudio(withStudio(delivery, { types: contentTypes, path: "/newsroom", brand: newsroom, extension: studioExtension }), { types: contentTypes });

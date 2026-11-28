@@ -25,6 +25,14 @@
     "./studio": {
       "types": "./dist/studio.d.ts",
       "import": "./dist/studio.js"
+    },
+    "./delivery": {
+      "types": "./dist/delivery.d.ts",
+      "import": "./dist/delivery.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
     }
   },
   "files": [

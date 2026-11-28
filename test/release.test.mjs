@@ -80,7 +80,10 @@ test("one document changed after the release was read refuses the whole release"
   assert.equal((await ed.cmsRelease.findUnique({ where: { id: releaseId } })).state, "open");
   assert.deepEqual((await ed.cms.revisions("author", ada)).map((r) => r.rev), [1]);
 
-  // Published again against the current revisions, it lands whole.
+  // Still refused: Bo's version was written against r1, and Bo is at r2 now.
+  await refused(ed.cms.releases.publish(releaseId));
+  // Bo's version added again, against the current revision: the release lands whole.
+  await ed.cms.releases.add(releaseId, "author", bo, { name: "Bo (autumn)" });
   await ed.cms.releases.publish(releaseId);
   assert.equal((await ed.author.findUnique({ where: { id: ada } })).name, "Ada (autumn)");
   assert.equal((await ed.author.findUnique({ where: { id: bo } })).name, "Bo (autumn)");

@@ -233,6 +233,48 @@ with sync_playwright() as p:
     nora.wait_for_selector(".panel:has-text('Content health') .nw-muted:not(:has-text('Checking')), .panel:has-text('Content health') .nw-health")
     checks["nwHealth"] = nora.inner_text(".panel:has-text('Content health') .panel-body")
     nora.screenshot(path=f"{out}/13-newsroom-home.png")
+    # Releases: two authors into one release, published together; a third scheduled from the review sheet.
+    for who in ["Grace Hopper", "Alan Kay"]:
+        alex.click("nav .type:has-text('Author')")
+        alex.click(".list header button:has-text('New')")
+        alex.wait_for_selector(".document")
+        alex.fill(f"{field('name')} input", who)
+        alex.wait_for_timeout(900)
+        alex.click(".actions button[aria-label='Add to release']")
+        if who == "Grace Hopper":
+            alex.click(".menu button:has-text('New release')")
+            alex.wait_for_selector(".release-items li:has-text('Grace Hopper')")
+            alex.fill(".title-input", "Pioneers")
+            alex.click(".schedule")
+            alex.wait_for_timeout(800)
+        else:
+            alex.click(".menu button:has-text('Pioneers')")
+            alex.wait_for_selector(".notice.ok:has-text('Added to Pioneers')")
+    alex.click("nav .type:has-text('Releases')")
+    alex.click(".list li:has-text('Pioneers')")
+    alex.wait_for_selector(".release-items li:has-text('Alan Kay')")
+    checks["releaseItems"] = alex.locator(".release-items li").count()
+    alex.screenshot(path=f"{out}/14-release.png")
+    alex.click(".actions button:has-text('Publish now')")
+    alex.wait_for_selector(".doc-meta .state:has-text('Published')", timeout=15000)
+    alex.click("nav .type:has-text('Author')")
+    alex.wait_for_selector(".list li:has-text('Alan Kay') .rev:has-text('r1')", timeout=15000)
+    alex.click(".list header button:has-text('New')")
+    alex.wait_for_selector(".document")
+    alex.fill(f"{field('name')} input", "Barbara Liskov")
+    alex.wait_for_timeout(900)
+    alex.click(".actions button.primary:has-text('Review')")
+    alex.wait_for_selector(".sheet .proof-row")
+    alex.click(".sheet footer button:has-text('Schedule')")
+    alex.click(".sheet footer button:has-text('Schedule'):not(:has(svg))")
+    alex.wait_for_selector(".notice.ok:has-text('Scheduled for')", timeout=10000)
+    alex.wait_for_selector("nav .type:has-text('Releases') .nav-count:has-text('1')", timeout=10000)
+    alex.click("nav .type:has-text('Releases')")
+    alex.click(".list li:has-text('Barbara Liskov')")
+    alex.wait_for_selector(".schedule:has-text('Publishes at')")
+    checks["scheduled"] = alex.inner_text(".doc-meta .state")
+    alex.screenshot(path=f"{out}/15-scheduled.png")
+
     # /cms has no extension: the same field falls back to a text input.
     alex.click("nav .type:has-text('Post')")
     alex.click(".list li:has-text('Hello again, World')")
@@ -266,4 +308,6 @@ assert checks["accentCode"] == "#5b3fa6", checks["accentCode"]
 assert "Featured" in checks["nwPreview"] and "FEATURES" in checks["nwPreview"].upper() and "Hello again, World" in checks["nwPreview"], checks["nwPreview"]
 assert checks["nwAccent"] == "rgb(91, 63, 166)", checks["nwAccent"]
 assert "Every published post" in checks["nwHealth"] or "Hello" in checks["nwHealth"], checks["nwHealth"]
+assert checks["releaseItems"] == 2, checks["releaseItems"]
+assert checks["scheduled"].startswith("Publishes "), checks["scheduled"]
 print("studio walkthrough: ok")

@@ -177,6 +177,12 @@
             "column": "id",
             "onDelete": "CASCADE"
           }
+        },
+        "baseRev": {
+          "type": "number",
+          "optional": true,
+          "indexed": false,
+          "unique": false
         }
       }
     },
@@ -515,6 +521,12 @@
             "column": "id",
             "onDelete": "CASCADE"
           }
+        },
+        "baseRev": {
+          "type": "number",
+          "optional": true,
+          "indexed": false,
+          "unique": false
         }
       }
     },
@@ -646,6 +658,12 @@
             "column": "id",
             "onDelete": "CASCADE"
           }
+        },
+        "baseRev": {
+          "type": "number",
+          "optional": true,
+          "indexed": false,
+          "unique": false
         }
       }
     },
@@ -667,6 +685,24 @@
         },
         "publishedAt": {
           "type": "number",
+          "optional": true,
+          "indexed": false,
+          "unique": false
+        },
+        "scheduledAt": {
+          "type": "number",
+          "optional": true,
+          "indexed": true,
+          "unique": false
+        },
+        "scheduledBy": {
+          "type": "string",
+          "optional": true,
+          "indexed": false,
+          "unique": false
+        },
+        "scheduleError": {
+          "type": "string",
           "optional": true,
           "indexed": false,
           "unique": false

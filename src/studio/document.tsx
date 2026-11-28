@@ -1,5 +1,6 @@
 /** One document: the form, its history, the review sheet and the reader preview. */
-import { AlertCircle, Eye, History as HistoryIcon, PanelRightClose, Send, X } from "lucide-react";
+import { AlertCircle, CalendarClock, CalendarPlus, Eye, History as HistoryIcon, PanelRightClose, Send, X } from "lucide-react";
+import { AddToRelease, localInput } from "./releases.tsx";
 import { type ReactNode, useEffect, useState } from "react";
 import { column, draftId, type FieldDef, type ImageValue, validate } from "../content.ts";
 import { diffWords, type Piece, tally } from "./diff.ts";
@@ -36,6 +37,13 @@ export function DocumentEditor({ type, id, preview }: { type: string; id: string
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   const [panel, setPanel] = useState<"history" | "review" | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [flash, setFlash] = useState<string>();
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(undefined), 4000);
+    return () => clearTimeout(t);
+  }, [flash]);
 
   useEffect(() => {
     setPresence({ type, doc: id, field: undefined });
@@ -117,6 +125,25 @@ export function DocumentEditor({ type, id, preview }: { type: string; id: string
           )}
           {draft && published && <button onClick={() => run("Discarding", () => cms.discard(type, id))}>Discard changes</button>}
           {!draft && role >= MEMBER && <button onClick={() => run("Opening a draft", () => cms.draft(type, id))}>Edit</button>}
+          {role >= MEMBER && (
+            <span className="menu-anchor">
+              <button className={menu ? "quiet icon on" : "quiet icon"} aria-label="Add to release" title="Add to release" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+                <CalendarPlus {...ico} />
+              </button>
+              {menu && (
+                <AddToRelease
+                  type={type}
+                  id={id}
+                  values={draft ?? doc}
+                  onDone={(message, failure) => {
+                    setMenu(false);
+                    if (failure) setError(failure);
+                    if (message) setFlash(message);
+                  }}
+                />
+              )}
+            </span>
+          )}
           {draft && canPublish && (
             <button className="primary" onClick={() => setPanel("review")} disabled={published && changedFields.length === 0}>
               <span className="state">
@@ -131,6 +158,11 @@ export function DocumentEditor({ type, id, preview }: { type: string; id: string
         <div className="notice error">
           <AlertCircle {...ico} />
           {error}
+        </div>
+      )}
+      {flash && (
+        <div className="notice ok" role="status">
+          {flash}
         </div>
       )}
       {panel === "history" && <Revisions type={type} id={id} canRestore={role >= MEMBER} onError={setError} onClose={() => setPanel(null)} />}
@@ -159,6 +191,17 @@ export function DocumentEditor({ type, id, preview }: { type: string; id: string
           onClose={() => setPanel(null)}
           onPublish={async () => {
             if (await run("Publishing", () => cms.publish(type, id, doc.rev))) setPanel(null);
+          }}
+          onSchedule={async (at) => {
+            const scheduled = await run("Scheduling", async () => {
+              const releaseId = await cms.releases.create(`${title || "Untitled"} · ${new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(at))}`);
+              await cms.releases.add(releaseId, type, id, draft);
+              await cms.releases.schedule(releaseId, at);
+            });
+            if (scheduled) {
+              setPanel(null);
+              setFlash(`Scheduled for ${stamp(at)}; see Releases`);
+            }
           }}
         />
       )}
@@ -238,9 +281,11 @@ function Proof({ pieces }: { pieces: Piece[] }) {
   );
 }
 
-function ReviewSheet(props: { type: string; doc: Row; draft: Row; problems: string[]; busy: boolean; onClose: () => void; onPublish: () => void }) {
+function ReviewSheet(props: { type: string; doc: Row; draft: Row; problems: string[]; busy: boolean; onClose: () => void; onPublish: () => void; onSchedule: (at: number) => void }) {
   const { types, db, nameOf } = useStudio();
-  const { type, doc, draft, problems, busy, onClose, onPublish } = props;
+  const { type, doc, draft, problems, busy, onClose, onPublish, onSchedule } = props;
+  const [scheduling, setScheduling] = useState(false);
+  const [when, setWhen] = useState(() => localInput(Date.now() + 3600_000));
   const fields = types[type];
   const published = doc.publishedAt != null;
 
@@ -333,7 +378,27 @@ function ReviewSheet(props: { type: string; doc: Row; draft: Row; problems: stri
             </span>
           )}
           <span className="spacer" />
-          <button onClick={onClose}>Keep editing</button>
+          {scheduling ? (
+            <>
+              <input type="datetime-local" aria-label="Publish at" value={when} min={localInput(Date.now())} onChange={(e) => setWhen(e.target.value)} />
+              <button disabled={problems.length > 0 || busy || !when || new Date(when).getTime() <= Date.now()} onClick={() => onSchedule(new Date(when).getTime())}>
+                Schedule
+              </button>
+              <button className="quiet" onClick={() => setScheduling(false)}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={onClose}>Keep editing</button>
+              <button disabled={problems.length > 0 || busy || (published && rows.length === 0)} onClick={() => setScheduling(true)}>
+                <span className="state">
+                  <CalendarClock size={16} strokeWidth={1.5} />
+                  Schedule
+                </span>
+              </button>
+            </>
+          )}
           <button className="primary" disabled={problems.length > 0 || busy || (published && rows.length === 0)} onClick={onPublish}>
             <span className="state">
               <Send size={16} strokeWidth={1.5} />

@@ -2,7 +2,7 @@ import { defineConfig } from "tsup";
 
 export default defineConfig([
   {
-    entry: { index: "src/index.ts", client: "src/client.ts", worker: "src/worker.ts" },
+    entry: { index: "src/index.ts", client: "src/client.ts", worker: "src/worker.ts", delivery: "src/delivery.ts" },
     format: ["esm"],
     dts: true,
     clean: true,
@@ -19,9 +19,10 @@ export default defineConfig([
     external: ["esbuild"],
   },
   {
+    // @tapedb/cms/react (rich text and images in a React site) and
     // @tapedb/cms/studio: the extension SDK. Its types are what an app compiles
     // against; at run time an extension uses the studio's own copy.
-    entry: { studio: "src/studio/sdk.tsx" },
+    entry: { studio: "src/studio/sdk.tsx", react: "src/react.tsx" },
     format: ["esm"],
     dts: true,
     tsconfig: "tsconfig.studio.json",

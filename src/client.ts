@@ -133,9 +133,34 @@ export function createCms(db: Db, content: Content, options: CmsOptions) {
         return releaseId;
       },
 
-      /** Puts a document's next values into a release. */
-      add(releaseId: string, type: string, docId: string, values: Row) {
-        return db[`${type}Version`].create({ data: { releaseId, documentId: docId, ...values } });
+      /** Puts a document's next values into a release, replacing any it already holds there. */
+      async add(releaseId: string, type: string, docId: string, values: Row) {
+        const existing = await db[`${type}Version`].findFirst({ where: { releaseId, documentId: docId } });
+        const doc = await db[type].findUnique({ where: { id: docId } });
+        if (!doc) throw new Error(`${type} ${docId} does not exist`);
+        const data = { ...pick(type, values), baseRev: doc.rev };
+        if (existing) return db[`${type}Version`].update({ where: { id: existing.id }, data });
+        return db[`${type}Version`].create({ data: { releaseId, documentId: docId, ...data } });
+      },
+
+      /** Takes a document out of a release. */
+      async remove(releaseId: string, type: string, docId: string) {
+        const existing = await db[`${type}Version`].findFirst({ where: { releaseId, documentId: docId } });
+        if (existing) await db[`${type}Version`].delete({ where: { id: existing.id } });
+      },
+
+      /** Publishes the release at `at` (ms since the epoch), through the delivery Worker's scheduler. Editors only. */
+      schedule(releaseId: string, at: number) {
+        return db.cmsRelease.update({ where: { id: releaseId }, data: { scheduledAt: at, scheduledBy: options.sub, scheduleError: null } });
+      },
+
+      unschedule(releaseId: string) {
+        return db.cmsRelease.update({ where: { id: releaseId }, data: { scheduledAt: null, scheduledBy: null } });
+      },
+
+      /** Deletes an open release and the versions in it. */
+      delete(releaseId: string) {
+        return db.cmsRelease.delete({ where: { id: releaseId } });
       },
 
       /**
@@ -152,7 +177,8 @@ export function createCms(db: Db, content: Content, options: CmsOptions) {
           const docs = await db[type].findMany({ where: { id: { in: versions.map((v: Row) => v.documentId) } } });
           const revOf = new Map<string, number>(docs.map((d: Row) => [d.id, d.rev]));
           for (const v of versions) {
-            writes.push(...publishWrites(type, v.documentId, pick(type, v), revOf.get(v.documentId) as number, at));
+            // A version added before another publish of its document is stale: its update is refused, and the release with it.
+            writes.push(...publishWrites(type, v.documentId, pick(type, v), typeof v.baseRev === "number" ? v.baseRev : (revOf.get(v.documentId) as number), at));
             writes.push(db[`${type}Version`].delete({ where: { id: v.id } }));
           }
         }

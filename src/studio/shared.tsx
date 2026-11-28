@@ -29,7 +29,8 @@ export interface StudioContext {
 }
 
 export interface Route {
-  view: "home" | "type" | "media";
+  view: "home" | "type" | "media" | "releases";
+  release?: string;
   type?: string;
   doc?: string;
   preview?: boolean;
@@ -287,55 +288,4 @@ export function columnOf(name: string, def: FieldDef) {
   return column(name, def);
 }
 
-/** ProseMirror JSON (StarterKit nodes) rendered as reading text. */
-export function RichText({ doc }: { doc: any }) {
-  if (!doc || !Array.isArray(doc.content)) return null;
-  return <>{doc.content.map((n: any, i: number) => renderNode(n, i))}</>;
-}
-
-function renderMarks(text: string, marks: any[] | undefined, key: number): ReactNode {
-  let out: ReactNode = text;
-  for (const m of marks ?? []) {
-    if (m.type === "bold") out = <strong key={key}>{out}</strong>;
-    else if (m.type === "italic") out = <em key={key}>{out}</em>;
-    else if (m.type === "code") out = <code key={key}>{out}</code>;
-    else if (m.type === "strike") out = <s key={key}>{out}</s>;
-    else if (m.type === "underline") out = <u key={key}>{out}</u>;
-    else if (m.type === "link" && typeof m.attrs?.href === "string" && /^(https?:|mailto:|\/)/.test(m.attrs.href)) out = <a key={key} href={m.attrs.href}>{out}</a>;
-  }
-  return out;
-}
-
-function renderNode(node: any, key: number): ReactNode {
-  const kids = (node.content ?? []).map((c: any, i: number) => renderNode(c, i));
-  switch (node.type) {
-    case "text":
-      return <span key={key}>{renderMarks(node.text, node.marks, key)}</span>;
-    case "paragraph":
-      return <p key={key}>{kids}</p>;
-    case "heading": {
-      const level = Math.min(Math.max(Number(node.attrs?.level) || 2, 2), 4);
-      return level === 2 ? <h2 key={key}>{kids}</h2> : level === 3 ? <h3 key={key}>{kids}</h3> : <h4 key={key}>{kids}</h4>;
-    }
-    case "bulletList":
-      return <ul key={key}>{kids}</ul>;
-    case "orderedList":
-      return <ol key={key}>{kids}</ol>;
-    case "listItem":
-      return <li key={key}>{kids}</li>;
-    case "blockquote":
-      return <blockquote key={key}>{kids}</blockquote>;
-    case "codeBlock":
-      return (
-        <pre key={key}>
-          <code>{kids}</code>
-        </pre>
-      );
-    case "hardBreak":
-      return <br key={key} />;
-    case "horizontalRule":
-      return <hr key={key} />;
-    default:
-      return <span key={key}>{kids}</span>;
-  }
-}
+export { RichText } from "../react.tsx";

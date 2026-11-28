@@ -16,7 +16,7 @@ import type { StudioExtension } from "./extend.tsx";
 import { useStudio as useStudioInternal } from "./shared.tsx";
 
 export type { FieldInputProps, HomePanel, PreviewProps, StudioExtension } from "./extend.tsx";
-export type { FieldDef, ImageValue } from "../content.ts";
+export type { Content, ContentTypes, FieldDef, ImageValue } from "../content.ts";
 export { MediaPicker } from "./media.tsx";
 export { ago, Avatar, excerptOf, FileImage, labelOf, RichText, textOf, useLiveQuery } from "./shared.tsx";
 

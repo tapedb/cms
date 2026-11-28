@@ -215,19 +215,43 @@ The extension is its own script. React, React DOM and `@tapedb/cms/studio` are t
 ```ts
 import { withDelivery } from "@tapedb/cms/worker";
 
-export default withDelivery(tapedb.worker, { hookSecret, types: ["author", "post"] });
+export default withDelivery(tapedb.worker, { hookSecret, types: content.types });
 ```
 
 | Route | Serves |
 | --- | --- |
 | `GET /content/:workspace/:type/:id` | a published document as JSON |
 | `GET /content/:workspace/:type?slug=:slug` | the same, by slug |
+| `GET /content/:workspace/:type` | published documents, a page at a time: `limit` (1–100), `cursor`, `order` (`publishedAt` or a boolean, select, date, number, slug or reference field; `-` for descending), `where.<field>=<value>` on the same fields |
+| `…?expand=<field>,…` | any of the above with reference fields replaced by the referenced published documents |
 | `GET /img/:workspace/:path?w&h&fx&fy&f` | an image file under `public/`, resized and cropped around the focal point (`fx`, `fy` from 0 to 1) |
 | `POST /_cms/hook` | TapeDB change webhooks, signed with `hookSecret` |
 
 Published documents reach the delivery routes through TapeDB webhooks to `/_cms/hook` and are stored in the `CONTENT` R2 bucket, ordered by `rev`. Responses are cached for 10 seconds. A change purges the cache in the data center the webhook lands in; elsewhere a cached response is served until it expires. Measured on workers.dev: a publish reaches the delivery routes in about 3 seconds.
 
 Bindings: `CONTENT` (R2) for delivery, `IMAGES` (Cloudflare Images) for `/img`. A Worker that receives its own webhooks on workers.dev needs the `global_fetch_strictly_public` compatibility flag.
+
+### Reading content from a website
+
+`@tapedb/cms/delivery` reads the delivery routes with types taken from the content types. It needs only `fetch`, so it runs in browsers, Workers, Node, Deno and static-site builds, and it holds no credentials.
+
+```ts
+import { createDelivery, toHtml } from "@tapedb/cms/delivery";
+import { content } from "./tapedb.schema";
+
+const site = createDelivery({ url: "https://cms.example.com", workspace, types: content.types });
+
+const post = await site.bySlug("post", "hello-world", { expand: ["author"] });
+post?.title;          // string | null
+post?.author?.name;   // the referenced author, expanded
+toHtml(post?.body);   // escaped HTML; links other than http(s), mailto and same-site paths are dropped
+site.image(post?.cover, { width: 1200, height: 630 }); // resized around the focal point
+
+const { items, cursor } = await site.list("post", { where: { section: "News" }, order: "-publishOn", limit: 10 });
+for await (const p of site.all("post")) { /* every published post, page by page */ }
+```
+
+`get` and `bySlug` return null for anything not published. `toText` gives plain text for excerpts and meta descriptions. In React, `@tapedb/cms/react` has `<RichText doc={post.body} components={{ heading: … }} />` and `<Image site={site} image={post.cover} width={1200} height={630} />`.
 
 ## Development
 
