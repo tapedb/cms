@@ -1,6 +1,7 @@
 /** Releases: documents grouped to publish together, now or at a set time. */
 import { AlertCircle, CalendarClock, Plus, Send, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { DateTimePicker } from "./controls.tsx";
 import { column } from "../content.ts";
 import { ago, capital, EDITOR, errorText, labelOf, MEMBER, type Row, stamp, useLiveQuery, useNow, useStudio } from "./shared.tsx";
 
@@ -25,13 +26,6 @@ function useReleaseItems(releaseId: string | undefined) {
     docs[t] = useLiveQuery<Row[]>(ids.length ? () => db[t].findMany({ where: { id: { in: ids } } }) : null, `rd:${t}:${ids.join(",")}`, []);
   }
   return out.map((i) => ({ ...i, doc: (docs[i.type] ?? []).find((d) => d.id === i.version.documentId) ?? null }));
-}
-
-/** A datetime-local value for a time in ms, in the browser's zone. */
-export function localInput(ms: number) {
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export function ReleasesPage({ selected }: { selected?: string }) {
@@ -102,7 +96,7 @@ function ReleaseDetail({ id }: { id: string }) {
   const [error, setError] = useState<string>();
   const [name, setName] = useState<string>();
   const now = useNow(15_000);
-  const [when, setWhen] = useState(() => localInput(Date.now() + 3600_000));
+  const [when, setWhen] = useState<number | null>(() => Math.ceil((Date.now() + 3600_000) / 900_000) * 900_000);
   const stale = useMemo(() => items.filter((i) => i.doc && typeof i.version.baseRev === "number" && i.version.baseRev !== i.doc.rev), [items]);
 
   if (release === undefined) return <div className="empty">Loading</div>;
@@ -158,7 +152,7 @@ function ReleaseDetail({ id }: { id: string }) {
         </div>
         <div className="actions">
           {isOpen && role >= MEMBER && !release.scheduledAt && (
-            <button className="quiet icon" aria-label="Delete release" title="Delete release" onClick={() => run("Deleting", () => cms.releases.delete(id)).then(() => go({ view: "releases" }))}>
+            <button className="quiet icon" aria-label="Delete release" data-tip="Delete release" onClick={() => run("Deleting", () => cms.releases.delete(id)).then(() => go({ view: "releases" }))}>
               <Trash2 {...ico} />
             </button>
           )}
@@ -205,11 +199,11 @@ function ReleaseDetail({ id }: { id: string }) {
           ) : (
             <>
               <span>Publish at</span>
-              <input type="datetime-local" aria-label="Publish at" value={when} min={localInput(Date.now())} onChange={(e) => setWhen(e.target.value)} />
+              <DateTimePicker aria-label="Publish at" value={when} min={Date.now()} onChange={setWhen} />
               <span className="spacer" />
               <button
-                disabled={items.length === 0 || stale.length > 0 || !when || new Date(when).getTime() <= Date.now()}
-                onClick={() => run("Scheduling", () => cms.releases.schedule(id, new Date(when).getTime()))}
+                disabled={items.length === 0 || stale.length > 0 || !when || when <= Date.now()}
+                onClick={() => when && run("Scheduling", () => cms.releases.schedule(id, when))}
               >
                 Schedule
               </button>
@@ -242,7 +236,7 @@ function ReleaseDetail({ id }: { id: string }) {
                       Add again
                     </button>
                   )}
-                  <button className="quiet icon" aria-label={`Remove ${label}`} title="Remove from release" onClick={() => run("Removing", () => cms.releases.remove(id, type, version.documentId))}>
+                  <button className="quiet icon" aria-label={`Remove ${label}`} data-tip="Remove from release" onClick={() => run("Removing", () => cms.releases.remove(id, type, version.documentId))}>
                     <X {...ico} />
                   </button>
                 </>

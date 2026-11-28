@@ -210,7 +210,7 @@ export function Avatar({ name, size = 24, ring }: { name: string; size?: number;
     .map((p) => p[0]!.toUpperCase())
     .join("");
   return (
-    <span className={ring ? "avatar ring" : "avatar"} title={name} style={{ width: size, height: size, background: toneOf(name), fontSize: size <= 20 ? 10 : 11 }}>
+    <span className={ring ? "avatar ring" : "avatar"} data-tip={name} style={{ width: size, height: size, background: toneOf(name), fontSize: size <= 20 ? 10 : 11 }}>
       {initials || "?"}
     </span>
   );

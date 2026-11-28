@@ -1,6 +1,7 @@
 /** One document: the form, its history, the review sheet and the reader preview. */
 import { AlertCircle, CalendarClock, CalendarPlus, Eye, History as HistoryIcon, Link2, PanelRightClose, Send, Trash2, X } from "lucide-react";
-import { AddToRelease, localInput } from "./releases.tsx";
+import { DateTimePicker } from "./controls.tsx";
+import { AddToRelease } from "./releases.tsx";
 import { type ReactNode, useEffect, useState } from "react";
 import { column, draftId, type FieldDef, type ImageValue, validate } from "../content.ts";
 import { diffWords, type Piece, tally } from "./diff.ts";
@@ -124,11 +125,11 @@ export function DocumentEditor({ type, id, preview }: { type: string; id: string
           </div>
         </div>
         <div className="actions">
-          <button className={preview ? "quiet icon on" : "quiet icon"} aria-label="Preview" aria-pressed={preview} title="Preview (⌘.)" onClick={() => go({ view: "type", type, doc: id, preview: !preview })}>
+          <button className={preview ? "quiet icon on" : "quiet icon"} aria-label="Preview" aria-pressed={preview} data-tip="Preview (⌘.)" onClick={() => go({ view: "type", type, doc: id, preview: !preview })}>
             {preview ? <PanelRightClose {...ico} /> : <Eye {...ico} />}
           </button>
           {role >= MEMBER && (
-            <button className={panel === "history" ? "quiet icon on" : "quiet icon"} aria-label="History" aria-pressed={panel === "history"} title="History" onClick={() => setPanel(panel === "history" ? null : "history")}>
+            <button className={panel === "history" ? "quiet icon on" : "quiet icon"} aria-label="History" aria-pressed={panel === "history"} data-tip="History" onClick={() => setPanel(panel === "history" ? null : "history")}>
               <HistoryIcon {...ico} />
             </button>
           )}
@@ -140,18 +141,18 @@ export function DocumentEditor({ type, id, preview }: { type: string; id: string
           {draft && published && <button onClick={() => run("Discarding", () => cms.discard(type, id))}>Discard changes</button>}
           {!draft && role >= MEMBER && <button onClick={() => run("Opening a draft", () => cms.draft(type, id))}>Edit</button>}
           {role >= MEMBER && (
-            <button className="quiet icon" aria-label="Share a preview link" title="Share a preview link" onClick={share}>
+            <button className="quiet icon" aria-label="Share a preview link" data-tip="Share a preview link" onClick={share}>
               <Link2 {...ico} />
             </button>
           )}
           {role >= 5 && (
-            <button className="quiet icon" aria-label="Delete document" title="Delete document" onClick={() => setConfirmDelete(true)}>
+            <button className="quiet icon" aria-label="Delete document" data-tip="Delete document" onClick={() => setConfirmDelete(true)}>
               <Trash2 {...ico} />
             </button>
           )}
           {role >= MEMBER && (
             <span className="menu-anchor">
-              <button className={menu ? "quiet icon on" : "quiet icon"} aria-label="Add to release" title="Add to release" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+              <button className={menu ? "quiet icon on" : "quiet icon"} aria-label="Add to release" data-tip="Add to release" aria-expanded={menu} onClick={() => setMenu(!menu)}>
                 <CalendarPlus {...ico} />
               </button>
               {menu && (
@@ -296,7 +297,7 @@ function Revisions(props: { type: string; id: string; canRestore: boolean; onErr
               </span>
               <span className="rev">{stamp(r.publishedAt ?? r.createdAt)}</span>
               {canRestore && (
-                <button className="quiet" onClick={() => cms.restore(type, id, r.rev).catch((e: unknown) => onError(errorText(e)))} title="Open a draft with this revision's values">
+                <button className="quiet" onClick={() => cms.restore(type, id, r.rev).catch((e: unknown) => onError(errorText(e)))} data-tip="Open a draft with this revision's values">
                   Restore
                 </button>
               )}
@@ -337,7 +338,7 @@ function ReviewSheet(props: { type: string; doc: Row; draft: Row; problems: stri
   const { types, db, nameOf } = useStudio();
   const { type, doc, draft, problems, busy, onClose, onPublish, onSchedule } = props;
   const [scheduling, setScheduling] = useState(false);
-  const [when, setWhen] = useState(() => localInput(Date.now() + 3600_000));
+  const [when, setWhen] = useState<number | null>(() => Math.ceil((Date.now() + 3600_000) / 900_000) * 900_000);
   const fields = types[type];
   const published = doc.publishedAt != null;
 
@@ -432,8 +433,8 @@ function ReviewSheet(props: { type: string; doc: Row; draft: Row; problems: stri
           <span className="spacer" />
           {scheduling ? (
             <>
-              <input type="datetime-local" aria-label="Publish at" value={when} min={localInput(Date.now())} onChange={(e) => setWhen(e.target.value)} />
-              <button disabled={problems.length > 0 || busy || !when || new Date(when).getTime() <= Date.now()} onClick={() => onSchedule(new Date(when).getTime())}>
+              <DateTimePicker aria-label="Publish at" value={when} min={Date.now()} onChange={setWhen} />
+              <button disabled={problems.length > 0 || busy || !when || when <= Date.now()} onClick={() => when && onSchedule(when)}>
                 Schedule
               </button>
               <button className="quiet" onClick={() => setScheduling(false)}>

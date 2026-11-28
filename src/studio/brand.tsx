@@ -36,7 +36,7 @@ export function BrandMark({ brand }: { brand: BrandClient }) {
   const writing = useWriting();
   const custom = brand.name || brand.logo;
   return (
-    <div className={writing ? "brand writing" : "brand"} title={writing ? "Saving" : undefined}>
+    <div className={writing ? "brand writing" : "brand"} data-tip={writing ? "Saving" : undefined}>
       {custom ? (
         <>
           {brand.logo ? <img className="brand-logo" src={brand.logo} alt={brand.name ? "" : "Logo"} /> : null}

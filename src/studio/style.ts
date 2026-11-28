@@ -382,4 +382,82 @@ button.danger:hover:not(:disabled) { background: var(--danger); filter: brightne
 .row-sub.mono, .user-id { font: 12px/16px var(--mono); }
 .add-member { display: flex; flex-direction: column; gap: 12px; }
 .add-member label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+
+/* The studio's own controls: listbox, popovers, calendar, number stepper, tooltips, scrollbars. */
+.label-like { display: flex; flex-direction: column; gap: 8px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.listbox { position: relative; width: 100%; }
+.listbox.compact { width: auto; min-width: 140px; }
+.listbox-trigger { width: 100%; height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px 0 12px; font-weight: 400; font-size: 14px; text-align: left; background: var(--card); }
+.listbox.compact .listbox-trigger { height: 32px; font-size: 13px; }
+.listbox-trigger:hover:not(:disabled) { background: var(--card); border-color: var(--text-3); }
+.listbox-trigger[aria-expanded="true"] { border-color: var(--accent); }
+.listbox-trigger:disabled { background: transparent; border-color: var(--line); color: var(--text-2); cursor: default; }
+.listbox-trigger svg { color: var(--text-3); flex-shrink: 0; }
+.listbox-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listbox-value.empty { color: var(--text-3); }
+.listbox-trigger .clear { display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--control); color: var(--text-3); }
+.listbox-trigger .clear:hover { background: var(--raised); color: var(--text); }
+.popover { position: absolute; top: calc(100% + 4px); left: 0; min-width: 100%; z-index: 30; background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--panel); box-shadow: 0 16px 40px rgba(0,0,0,0.18); animation: rise 150ms var(--ease); overflow: hidden; }
+.popover.above { top: auto; bottom: calc(100% + 4px); }
+.popover.dialogish { width: max-content; min-width: 0; padding: 12px; overflow: visible; }
+/* A field holding an open popover sits above the fields after it. */
+.field:has(.popover), .schedule:has(.popover), .list-tools:has(.popover) { position: relative; z-index: 20; }
+.popover ul { list-style: none; margin: 0; padding: 4px; max-height: 280px; overflow: auto; outline: none; }
+.popover li { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 10px; border-radius: var(--control); cursor: pointer; font-size: 14px; }
+.popover li.active { background: var(--raised); }
+.popover li[aria-selected="true"] { color: var(--text); font-weight: 500; }
+.popover li.none .listbox-label { color: var(--text-3); }
+.listbox-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listbox-hint { font: 11px/16px var(--mono); color: var(--text-3); white-space: nowrap; }
+.listbox-check { color: var(--accent); flex-shrink: 0; }
+.listbox-none { color: var(--text-3); cursor: default !important; }
+.popover-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; border-bottom: 1px solid var(--line); color: var(--text-3); }
+.popover-search input { border: 0; height: 36px; padding: 0; background: none; } .popover-search input:focus { outline: none; }
+.calendar { width: 264px; }
+.calendar-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.calendar-month { font: 600 14px/20px var(--display); }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.weekday { text-align: center; font: 500 11px/24px var(--mono); color: var(--text-3); }
+.day { height: 34px; padding: 0; border: 0; background: none; font: 400 13px/1 var(--ui); font-variant-numeric: tabular-nums; border-radius: var(--control); }
+.day:hover:not(:disabled) { background: var(--raised); }
+.day.out { color: var(--text-3); }
+.day.today { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.day.on, .day.on:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.day:disabled { color: var(--line-strong); background: none; }
+.datetime .time-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-2); }
+.time-input { width: 72px; height: 32px; text-align: center; font: 500 14px/20px var(--mono); }
+.time-zone { margin-top: 8px; font: 11px/16px var(--mono); color: var(--text-3); }
+.number-field { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: var(--control); background: var(--card); }
+.number-field:focus-within { border-color: var(--text-3); }
+.number-field input { width: 120px; border: 0; height: 34px; text-align: center; font-variant-numeric: tabular-nums; background: none; }
+.number-field input:focus { outline: none; }
+.number-field button { height: 34px; width: 34px; border-radius: 0; }
+.search .clear { width: 24px; height: 24px; }
+.dialog > footer .listbox { width: auto; }
+.dialog > footer .picker-field .listbox-trigger { height: 32px; min-width: 200px; }
+.schedule .picker-field { width: auto; }
+.schedule .picker-field .listbox-trigger { min-width: 240px; }
+.dialog { overflow: visible; }
+.sheet-body { border-radius: 0; }
+
+/* Tooltips: the studio's, not the browser's. */
+[data-tip] { position: relative; }
+[data-tip]:hover::after, [data-tip]:focus-visible::after {
+  content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); z-index: 40;
+  padding: 4px 8px; border-radius: var(--control); background: var(--text); color: var(--ground);
+  font: 500 12px/16px var(--ui); letter-spacing: 0; text-transform: none; white-space: nowrap; pointer-events: none;
+  animation: fade 120ms var(--ease) 350ms both;
+}
+.types [data-tip]:hover::after, .list [data-tip]:hover::after { bottom: auto; top: calc(100% + 6px); }
+.avatar[data-tip]:hover::after { bottom: calc(100% + 4px); }
+
+/* Tape-style scrollbars, as in tapedb's studio: a hairline that thickens on hover. */
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 5px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--text-3); border-width: 2px; }
+::selection { background: var(--accent-soft); color: var(--text); }
+textarea { resize: none; }
+input[type="number"]::-webkit-inner-spin-button { appearance: none; }
 `;

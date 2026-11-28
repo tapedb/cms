@@ -1,6 +1,7 @@
 /** Members of the workspace and their roles, through TapeDB's built-in auth (admins see, owners change). */
 import { UserPlus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Listbox } from "./controls.tsx";
 import { Avatar, errorText, roleName, useStudio } from "./shared.tsx";
 
 interface Member {
@@ -85,13 +86,7 @@ export function PeoplePage() {
                   </span>
                   {isOwner && m.id !== sub ? (
                     <>
-                      <select aria-label={`Role of ${label}`} value={m.role} onChange={(e) => set(m.id, Number(e.target.value), `${label} is now ${roleName(Number(e.target.value))}`)}>
-                        {ROLES.map((r) => (
-                          <option key={r} value={r}>
-                            {roleName(r)}
-                          </option>
-                        ))}
-                      </select>
+                      <Listbox compact aria-label={`Role of ${label}`} value={m.role} options={ROLES.map((r) => ({ value: r, label: roleName(r) }))} onChange={(r) => r && set(m.id, r, `${label} is now ${roleName(r)}`)} />
                       <button className="quiet" onClick={() => set(m.id, null, `${label} was removed`)}>
                         Remove
                       </button>
@@ -121,16 +116,10 @@ export function PeoplePage() {
                 User id
                 <input value={newId} onChange={(e) => setNewId(e.target.value)} placeholder="Paste their user id" />
               </label>
-              <label>
+              <div className="label-like">
                 Role
-                <select value={newRole} onChange={(e) => setNewRole(Number(e.target.value))}>
-                  {ROLES.slice(0, 5).map((r) => (
-                    <option key={r} value={r}>
-                      {roleName(r)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <Listbox aria-label="Role for the new member" value={newRole} options={ROLES.slice(0, 5).map((r) => ({ value: r, label: roleName(r) }))} onChange={(r) => r && setNewRole(r)} />
+              </div>
               <button className="primary" type="submit" disabled={!newId.trim()}>
                 <span className="state">
                   <UserPlus size={16} strokeWidth={1.5} />

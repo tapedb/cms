@@ -1,5 +1,5 @@
 /** A type's documents: search, status filters and rows that say who touched what, when. */
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Avatars, ago, capital, errorText, excerptOf, Keycap, labelOf, MEMBER, Status, useDocuments, useNow, useStudio, type Entry } from "./shared.tsx";
 
@@ -66,7 +66,7 @@ export function DocumentList({ type, selected }: { type: string; selected?: stri
       <header>
         <h2>{capital(type)}</h2>
         {role >= MEMBER && (
-          <button onClick={create} title={`New ${type}`}>
+          <button onClick={create} data-tip={`New ${type}`}>
             <span className="state">
               <Plus size={16} strokeWidth={1.5} />
               New
@@ -77,8 +77,14 @@ export function DocumentList({ type, selected }: { type: string; selected?: stri
       <div className="list-tools">
         <label className="search">
           <Search size={16} strokeWidth={1.5} />
-          <input ref={search} type="search" placeholder={`Search ${type}`} value={query} onChange={(e) => setQuery(e.target.value)} />
-          {!query && <Keycap>/</Keycap>}
+          <input ref={search} type="text" role="searchbox" placeholder={`Search ${type}`} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} />
+          {query ? (
+            <button className="quiet icon clear" aria-label="Clear search" onClick={() => setQuery("")}>
+              <X size={14} strokeWidth={1.5} />
+            </button>
+          ) : (
+            <Keycap>/</Keycap>
+          )}
         </label>
         {role >= MEMBER && (
           <div className="tabs" role="tablist">

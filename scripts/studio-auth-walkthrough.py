@@ -91,7 +91,8 @@ with sync_playwright() as p:
     # Ada, the owner, makes Bea an editor on the People page.
     ada.click("nav .type:has-text('People')")
     ada.wait_for_selector(f".people li:has-text('bea-{tag}')")
-    ada.select_option(f".people li:has-text('bea-{tag}') select", "3")
+    ada.click(f".people li:has-text('bea-{tag}') .listbox-trigger")
+    ada.click(".popover li:has-text('Editor')")
     ada.wait_for_selector(".notice.ok:has-text('is now Editor')")
     ada.screenshot(path=f"{out}/a5-people.png")
     bea.reload()

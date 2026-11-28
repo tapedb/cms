@@ -5,6 +5,7 @@ import { Bold, Crosshair, Heading2, ImagePlus, Italic, List, ListOrdered, Lock, 
 import React, { useEffect, useRef, useState } from "react";
 import { column, type FieldDef, type ImageValue, LOCK_MS, validate } from "../content.ts";
 import { CollaborativeRichText } from "./collab.tsx";
+import { DatePicker, DateTimePicker, Listbox, NumberField } from "./controls.tsx";
 import { type FieldInputProps, inputFor } from "./extend.tsx";
 import { MediaPicker } from "./media.tsx";
 import { Avatars, capital, errorText, FileImage, humanize, labelField, labelOf, type Row, useLiveQuery, useNow, useStudio, MEMBER } from "./shared.tsx";
@@ -49,7 +50,7 @@ export function FieldEditor(props: FieldProps) {
         <span className="field-side">
           <Avatars names={here} size={20} />
           {changed && (
-            <span className="mark" title="Differs from the published revision">
+            <span className="mark" data-tip="Differs from the published revision">
               changed
             </span>
           )}
@@ -155,14 +156,7 @@ function SelectField(props: FieldProps) {
   const [value, change] = useAutosave(props, name);
   const options = def.kind === "select" ? def.options : [];
   return (
-    <select disabled={!editable} value={value ?? ""} onChange={(e) => change(e.target.value || null, true)}>
-      <option value="">None</option>
-      {options.map((o) => (
-        <option key={o} value={o}>
-          {o}
-        </option>
-      ))}
-    </select>
+    <Listbox aria-label={def.label ?? capital(name)} clearable disabled={!editable} value={value ?? null} options={options.map((o) => ({ value: o, label: o }))} onChange={(v) => change(v, true)} />
   );
 }
 
@@ -171,14 +165,9 @@ function DateField(props: FieldProps) {
   const { def, name, editable } = props;
   const [value, change] = useAutosave(props, name);
   const time = def.kind === "date" && def.time;
-  if (!time) return <input type="date" disabled={!editable} value={value ?? ""} onChange={(e) => change(e.target.value || null, true)} />;
-  const local = (iso: string | null) => {
-    if (!iso) return "";
-    const d = new Date(iso);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  };
-  return <input type="datetime-local" disabled={!editable} value={local(value)} onChange={(e) => change(e.target.value ? new Date(e.target.value).toISOString() : null, true)} />;
+  const label = def.label ?? capital(name);
+  if (!time) return <DatePicker aria-label={label} disabled={!editable} value={value ?? null} onChange={(v) => change(v, true)} />;
+  return <DateTimePicker aria-label={label} disabled={!editable} value={value ? Date.parse(value) : null} onChange={(ms) => change(ms == null ? null : new Date(ms).toISOString(), true)} />;
 }
 
 /** Any JSON value, edited as text; saved only when it parses. */
@@ -235,7 +224,7 @@ function ScalarField(props: FieldProps) {
   const [value, change] = useAutosave(props, name);
   const presence = useFieldPresence(name);
   if (def.kind === "number") {
-    return <input type="number" disabled={!editable} value={value ?? ""} {...presence} onChange={(e) => change(e.target.value === "" ? null : Number(e.target.value))} />;
+    return <NumberField aria-label={def.label ?? capital(name)} disabled={!editable} value={value ?? null} min={def.min} max={def.max} onChange={(v) => change(v)} />;
   }
   const source = labelField(types[type]);
   const max = def.kind === "string" ? def.max : undefined;
@@ -276,15 +265,14 @@ function ReferenceField(props: FieldProps) {
   const targetDrafts = useLiveQuery<Row[]>(role >= MEMBER ? () => db[`${to}Draft`].findMany({}) : null, `refdrafts:${to}:${role}`, []);
   const draftById = new Map((targetDrafts ?? []).map((d) => [d.documentId, d]));
   return (
-    <select disabled={!editable} value={value ?? ""} onChange={(e) => change(e.target.value || null, true)}>
-      <option value="">None</option>
-      {(targets ?? []).map((t) => (
-        <option key={t.id} value={t.id}>
-          {labelOf(types[to], draftById.get(t.id) ?? t) || "Untitled"}
-          {t.publishedAt == null ? ", not published" : ""}
-        </option>
-      ))}
-    </select>
+    <Listbox
+      aria-label={def.label ?? capital(name)}
+      clearable
+      disabled={!editable}
+      value={value ?? null}
+      options={(targets ?? []).map((t) => ({ value: t.id as string, label: labelOf(types[to], draftById.get(t.id) ?? t) || "Untitled", hint: t.publishedAt == null ? "Not published" : undefined }))}
+      onChange={(v) => change(v, true)}
+    />
   );
 }
 
@@ -310,7 +298,7 @@ function ImageField(props: FieldProps) {
     <div className="image-field">
       {img ? (
         <>
-          <div className={editable ? "image-frame editable" : "image-frame"} ref={box} onClick={setFocus} title={editable ? "Click to set the focal point" : undefined}>
+          <div className={editable ? "image-frame editable" : "image-frame"} ref={box} onClick={setFocus} data-tip={editable ? "Click to set the focal point" : undefined}>
             <FileImage path={img.path} alt={img.alt} className="image-full" />
             <span className="focal" style={{ left: `${x * 100}%`, top: `${y * 100}%` }} />
           </div>
@@ -338,7 +326,7 @@ function ImageField(props: FieldProps) {
             {editable && (
               <>
                 <button onClick={() => setPicking(true)}>Replace</button>
-                <button className="quiet icon" aria-label="Remove image" title="Remove image" onClick={() => change(null, true)}>
+                <button className="quiet icon" aria-label="Remove image" data-tip="Remove image" onClick={() => change(null, true)}>
                   <Trash2 size={16} strokeWidth={1.5} />
                 </button>
               </>
@@ -462,7 +450,7 @@ function RichTextField(props: FieldProps) {
     }),
   });
   const tool = (key: "bold" | "italic" | "heading" | "list" | "ordered" | "quote", label: string, keys: string, icon: React.ReactNode, run: () => void) => (
-    <button className={state?.[key] ? "on" : ""} aria-label={label} aria-pressed={state?.[key] ?? false} title={keys ? `${label} (${keys})` : label} onMouseDown={(e) => e.preventDefault()} onClick={run}>
+    <button className={state?.[key] ? "on" : ""} aria-label={label} aria-pressed={state?.[key] ?? false} data-tip={keys ? `${label} (${keys})` : label} onMouseDown={(e) => e.preventDefault()} onClick={run}>
       {icon}
     </button>
   );

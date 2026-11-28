@@ -154,7 +154,7 @@ export function CollaborativeRichText(props: FieldProps) {
   const here = peers.filter((p) => !p.isSelf && p.doc === id && p.field === name).map((p) => nameOf(p.sub) || p.name);
   const ico = { size: 16, strokeWidth: 1.5 };
   const tool = (key: keyof NonNullable<typeof state>, label: string, icon: React.ReactNode, run: () => void) => (
-    <button className={state?.[key] ? "on" : ""} aria-label={label} aria-pressed={Boolean(state?.[key])} title={label} onMouseDown={(e) => e.preventDefault()} onClick={run}>
+    <button className={state?.[key] ? "on" : ""} aria-label={label} aria-pressed={Boolean(state?.[key])} data-tip={label} onMouseDown={(e) => e.preventDefault()} onClick={run}>
       {icon}
     </button>
   );
@@ -171,7 +171,7 @@ export function CollaborativeRichText(props: FieldProps) {
           {tool("quote", "Quote", <Quote {...ico} />, () => editor.chain().focus().toggleBlockquote().run())}
           <span className="words">
             {here.length > 0 && (
-              <span className="co-editing" title={`${here.join(", ")} editing with you`}>
+              <span className="co-editing" data-tip={`${here.join(", ")} editing with you`}>
                 <Users size={12} strokeWidth={1.5} /> {here.length === 1 ? `${here[0]} is here` : `${here.length} here`} ·{" "}
               </span>
             )}

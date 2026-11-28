@@ -169,7 +169,7 @@ export function Studio({ db, cms, types, sub, name, role, brand, extension, work
             <button key={t} className={route.view === "type" && t === route.type ? "type active" : "type"} onClick={() => go({ view: "type", type: t })}>
               <FileText {...ico} />
               {capital(t)}
-              {busyTypes.get(t) ? <span className="live-dot" title={`${busyTypes.get(t)} working here`} /> : null}
+              {busyTypes.get(t) ? <span className="live-dot" data-tip={`${busyTypes.get(t)} working here`} /> : null}
             </button>
           ))}
           {role >= MEMBER && (

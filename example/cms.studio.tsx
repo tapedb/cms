@@ -4,6 +4,7 @@
  * cms-studio.gen.ts by `tapedb-cms studio build`.
  */
 import { defineStudio, FileImage, type FieldInputProps, type PreviewProps, RichText, useLiveQuery, useStudio } from "@tapedb/cms/studio";
+import { useEffect, useState } from "react";
 import "./cms.studio.css";
 
 const SWATCHES = ["#0f6b73", "#b8440a", "#5b3fa6", "#2f6b2f", "#9c2b4b", "#1f2933"];
@@ -23,9 +24,32 @@ function ColourInput({ value, onChange, editable }: FieldInputProps<string>) {
           onClick={() => onChange(c, { now: true })}
         />
       ))}
-      <input type="color" aria-label="Another colour" disabled={!editable} value={value ?? "#000000"} onChange={(e) => onChange(e.target.value)} />
-      <code>{value ?? "none"}</code>
+      <HexInput value={value} editable={editable} onChange={(hex) => onChange(hex)} />
     </div>
+  );
+}
+
+/** Any other colour, typed as a hex code; saved once it is a full one. */
+function HexInput({ value, editable, onChange }: { value: string | null; editable: boolean; onChange: (hex: string) => void }) {
+  const [text, setText] = useState(value ?? "");
+  useEffect(() => setText(value ?? ""), [value]);
+  const valid = /^#[0-9a-f]{6}$/.test(text);
+  return (
+    <label className={valid || !text ? "nw-hex" : "nw-hex bad"}>
+      <span className="nw-chip" style={{ background: valid ? text : "transparent" }} />
+      <input
+        aria-label="Colour as a hex code"
+        disabled={!editable}
+        value={text}
+        placeholder="#0f6b73"
+        spellCheck={false}
+        onChange={(e) => {
+          const next = e.target.value.trim().toLowerCase();
+          setText(next);
+          if (/^#[0-9a-f]{6}$/.test(next)) onChange(next);
+        }}
+      />
+    </label>
   );
 }
 

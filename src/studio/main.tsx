@@ -27,6 +27,7 @@ import { Studio } from "./app.tsx";
 import { BrandMark, DEFAULT_BRAND, trackWrite } from "./brand.tsx";
 import { loadExtension, type StudioExtension } from "./extend.tsx";
 import { SharePage } from "./share.tsx";
+import { Listbox } from "./controls.tsx";
 import { roleName } from "./shared.tsx";
 
 type SignIn = "auto" | "tapedb" | "development" | { tokenPath: string };
@@ -304,15 +305,20 @@ function DevSignIn({ brand, onSignIn }: { brand: BrandClient; onSignIn: (s: { su
         Name
         <input autoFocus value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <label>
+      <div className="label-like">
         Role
-        <select value={role} onChange={(e) => setRole(Number(e.target.value))}>
-          <option value={WORKSPACE_ROLE_LEVELS.USER}>Reader</option>
-          <option value={WORKSPACE_ROLE_LEVELS.MEMBER}>Contributor</option>
-          <option value={WORKSPACE_ROLE_LEVELS.EDITOR}>Editor</option>
-          <option value={WORKSPACE_ROLE_LEVELS.ADMIN}>Admin</option>
-        </select>
-      </label>
+        <Listbox
+          aria-label="Role"
+          value={role}
+          onChange={(r) => r && setRole(r)}
+          options={[
+            { value: WORKSPACE_ROLE_LEVELS.USER, label: "Reader", hint: "Published content only" },
+            { value: WORKSPACE_ROLE_LEVELS.MEMBER, label: "Contributor", hint: "Writes drafts" },
+            { value: WORKSPACE_ROLE_LEVELS.EDITOR, label: "Editor", hint: "Publishes" },
+            { value: WORKSPACE_ROLE_LEVELS.ADMIN, label: "Admin", hint: "Deletes" },
+          ]}
+        />
+      </div>
       <button className="primary" type="submit">
         Sign in
       </button>

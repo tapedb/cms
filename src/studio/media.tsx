@@ -126,7 +126,7 @@ export function MediaLibrary() {
           <figure key={f.path} className="media-item">
             <FileImage path={f.path} className="thumb" />
             <figcaption>
-              <span className="media-name" title={fileName(f.path)}>
+              <span className="media-name" data-tip={fileName(f.path)}>
                 {fileName(f.path)}
               </span>
               <span className="rev">
@@ -134,7 +134,7 @@ export function MediaLibrary() {
               </span>
             </figcaption>
             {(role >= EDITOR || f.uploadedBy === sub) && (
-              <button className="quiet icon media-delete" aria-label={`Delete ${fileName(f.path)}`} title="Delete" onClick={() => remove(f.path)}>
+              <button className="quiet icon media-delete" aria-label={`Delete ${fileName(f.path)}`} data-tip="Delete" onClick={() => remove(f.path)}>
                 <Trash2 size={16} strokeWidth={1.5} />
               </button>
             )}
@@ -174,7 +174,7 @@ export function MediaPicker({ onPick, onClose }: { onPick: (path: string) => voi
         <div className="media-grid small">
           {files && files.length === 0 && <div className="blank">{canWrite ? "No images yet. Upload one, or drop it here." : "No images yet."}</div>}
           {(files ?? []).map((f) => (
-            <button key={f.path} className="media-pick" onClick={() => onPick(f.path)} title={fileName(f.path)}>
+            <button key={f.path} className="media-pick" onClick={() => onPick(f.path)} data-tip={fileName(f.path)}>
               <FileImage path={f.path} className="thumb" />
             </button>
           ))}
