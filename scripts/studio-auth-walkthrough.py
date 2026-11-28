@@ -41,7 +41,7 @@ def magic_link(page, email):
 
 with sync_playwright() as p:
     b = p.chromium.launch(**({"executable_path": os.environ["CHROME"]} if os.environ.get("CHROME") else {}))
-    ctx = lambda: b.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
+    ctx = lambda: b.new_context(viewport={"width": 1440, "height": 900}, color_scheme=os.environ.get("THEME", "light"), device_scale_factor=2)
 
     # A signed-out visit goes to the app's sign-in page and comes back.
     ada = ctx().new_page()

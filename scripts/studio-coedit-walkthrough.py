@@ -31,7 +31,7 @@ BIO = ".field[data-field='bio'] .ProseMirror"
 
 with sync_playwright() as p:
     b = p.chromium.launch(**({"executable_path": os.environ["CHROME"]} if os.environ.get("CHROME") else {}))
-    ctx = lambda: b.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
+    ctx = lambda: b.new_context(viewport={"width": 1440, "height": 900}, color_scheme=os.environ.get("THEME", "light"), device_scale_factor=2)
     alex, bea = ctx().new_page(), ctx().new_page()
     watch(alex, "alex")
     watch(bea, "bea")
