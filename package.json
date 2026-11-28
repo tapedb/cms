@@ -60,7 +60,8 @@
     "dev": "node scripts/link-examples.mjs && npm run build && cd example && npx --no-install tapedb-cli dev --port 8793",
     "build:studio": "node scripts/build-studio.mjs",
     "dev:auth": "node scripts/link-examples.mjs && npm run build && cd example-auth && node ../scripts/dev-vars.mjs TAPEDB_CLAIM_SECRET TAPEDB_KEY_SECRET BETTER_AUTH_SECRET && npx --no-install tapedb-cli auth build && npx --no-install tapedb-cli dev --port 8794",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "pretest:deployed": "node scripts/link-examples.mjs && npm run build && cd example && npx --no-install tapedb-cli build"
   },
   "peerDependencies": {
     "@tapedb/tapedb": "^0.5.0",
