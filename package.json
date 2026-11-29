@@ -2,6 +2,20 @@
   "name": "@tapedb/cms",
   "version": "0.2.0",
   "description": "Content types in code, drafts, releases, revisions and a delivery path, on TapeDB and Cloudflare.",
+  "homepage": "https://tapedb.dev/docs/cms/",
+  "keywords": [
+    "tapedb",
+    "cms",
+    "headless-cms",
+    "cloudflare",
+    "cloudflare-workers",
+    "durable-objects",
+    "r2",
+    "typescript",
+    "content-management",
+    "realtime",
+    "collaborative-editing"
+  ],
   "license": "MIT",
   "type": "module",
   "repository": {
