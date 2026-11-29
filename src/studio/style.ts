@@ -460,4 +460,46 @@ button.danger:hover:not(:disabled) { background: var(--danger); filter: brightne
 ::selection { background: var(--accent-soft); color: var(--text); }
 textarea { resize: none; }
 input[type="number"]::-webkit-inner-spin-button { appearance: none; }
+
+/* Shell on a wide screen: the narrow-screen bar and drawer controls stay hidden. */
+.bar, button.nav-close, .nav-scrim { display: none; }
+
+/*
+ * Narrow screens (phones, a tablet held upright, a split window): one column
+ * at a time. A bar on top carries the menu, or a back button when a document
+ * or release is open; the nav slides in as a drawer; a list and the document
+ * picked from it take turns. The studio used to keep its 240 + 340 px columns
+ * here and leave the document almost no room.
+ */
+@media (max-width: 900px) {
+  .studio, .studio.two, .studio.three, .studio.focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
+  .bar { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 5; }
+  .bar-title { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .types { position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 30; overflow: auto; transform: translateX(-100%); transition: transform 200ms var(--ease); padding-top: 12px; }
+  .studio.nav-open .types { transform: none; box-shadow: 0 0 48px rgba(0,0,0,0.24); }
+  button.nav-close { display: inline-grid; align-self: flex-end; margin-bottom: 4px; }
+  .nav-scrim { display: block; position: fixed; inset: 0; z-index: 25; background: rgba(10, 10, 12, 0.32); animation: fade 150ms var(--ease); }
+  .studio.three.detail > .list { display: none; }
+  .studio.three:not(.detail) > .editor { display: none; }
+  .list { border-right: 0; }
+  .list header { height: 48px; }
+  .split { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .document { max-width: none; padding: 20px 16px 80px; }
+  .doc-header { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 24px; }
+  .doc-header .actions { flex-wrap: wrap; justify-content: flex-end; }
+  .doc-title, .split .doc-title { font-size: 28px; }
+  .home, .media { padding: 20px 16px 80px; }
+  .page-header { flex-wrap: wrap; align-items: flex-start; gap: 12px; margin-bottom: 20px; }
+  .page-title { font-size: 26px; }
+  .home-grid, .people { grid-template-columns: minmax(0, 1fr); }
+  .tally { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .reader { padding: 24px 16px 80px; font-size: 17px; line-height: 28px; }
+  .preview > header, .share-bar { padding: 0 12px; }
+  .scrim { padding: 12px; }
+  .scrim.top { padding-top: 8vh; }
+  input[type="date"], input[type="datetime-local"] { min-width: 0; width: 100%; }
+  .dialog > footer { flex-wrap: wrap; }
+  .dialog > footer .picker-field .listbox-trigger, .schedule .picker-field .listbox-trigger { min-width: 0; }
+  .menu { max-width: calc(100vw - 24px); }
+}
 `;

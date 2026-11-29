@@ -4,7 +4,7 @@
  * reader preview, a media library and a command palette. Everything is live:
  * other editors' saves, locks, publishes and whereabouts show as they happen.
  */
-import { CalendarClock, FileText, Home as HomeIcon, Image as ImageIcon, Plus, Search, Users } from "lucide-react";
+import { ArrowLeft, CalendarClock, FileText, Home as HomeIcon, Image as ImageIcon, Menu, Plus, Search, Users, X } from "lucide-react";
 import { PeoplePage } from "./people.tsx";
 import { ReleasesPage } from "./releases.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -100,6 +100,7 @@ export function Studio({ db, cms, types, sub, name, role, brand, extension, work
   const typeNames = Object.keys(types);
   const [route, setRoute] = useState(() => readRoute(typeNames));
   const [palette, setPalette] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const { peers, setPresence } = usePresenceRoom(db, sub, name);
   const people = useLiveQuery<Row[]>(role >= MEMBER ? () => db.cmsPerson.findMany({}) : null, `people:${role}`, []);
   // Record this person's display name once the list of names has loaded, if it is missing or old.
@@ -118,7 +119,10 @@ export function Studio({ db, cms, types, sub, name, role, brand, extension, work
   const files = useFileCache(db);
 
   useEffect(() => {
-    const onPop = () => setRoute(readRoute(typeNames));
+    const onPop = () => {
+      setRoute(readRoute(typeNames));
+      setNavOpen(false);
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, [typeNames.join()]);
@@ -126,6 +130,7 @@ export function Studio({ db, cms, types, sub, name, role, brand, extension, work
     const url = writeRoute(next);
     if (url.href !== location.href) history.pushState(null, "", url);
     setRoute(next);
+    setNavOpen(false);
   }, []);
   useEffect(() => {
     if (route.view !== "type") setPresence({ type: undefined, doc: undefined, field: undefined });
@@ -144,7 +149,13 @@ export function Studio({ db, cms, types, sub, name, role, brand, extension, work
 
   const ctx = useMemo(() => ({ db, cms, types, sub, name, nameOf, role, peers, extension, workspace, claim, base, signInMode, setPresence, go, route, files }), [db, cms, types, sub, name, nameOf, role, peers, extension, setPresence, go, route, files]);
   const ico = { size: 16, strokeWidth: 1.5 };
-  const shell = route.view === "type" ? (route.preview && route.doc ? "studio focus" : "studio three") : route.view === "releases" ? "studio three" : "studio two";
+  const layout = route.view === "type" ? (route.preview && route.doc ? "studio focus" : "studio three") : route.view === "releases" ? "studio three" : "studio two";
+  // On a narrow screen the studio shows one column at a time: the list, or the
+  // document picked from it. `detail` says which; the nav is a drawer.
+  const detail = (route.view === "type" && !!route.doc) || (route.view === "releases" && !!route.release);
+  const shell = `${layout}${detail ? " detail" : ""}${navOpen ? " nav-open" : ""}`;
+  const title = route.view === "type" && route.type ? capital(route.type) : route.view === "releases" ? "Releases" : route.view === "media" ? "Media" : route.view === "people" ? "People" : "Home";
+  const back = route.view === "type" && route.type && route.doc ? () => go({ view: "type", type: route.type }) : route.view === "releases" && route.release ? () => go({ view: "releases" }) : null;
   const releasesList = useLiveQuery<Row[]>(role >= MEMBER ? () => db.cmsRelease.findMany({ where: { state: "open" } }) : null, `open-releases:${role}`, []);
   const scheduledCount = (releasesList ?? []).filter((r) => r.scheduledAt).length;
   const busyTypes = new Map<string, number>();
@@ -153,7 +164,26 @@ export function Studio({ db, cms, types, sub, name, role, brand, extension, work
   return (
     <StudioCtx.Provider value={ctx}>
       <div className={shell}>
+        <header className="bar">
+          {back ? (
+            <button className="icon quiet" aria-label={`Back to ${title}`} onClick={back}>
+              <ArrowLeft {...ico} />
+            </button>
+          ) : (
+            <button className="icon quiet" aria-label="Menu" aria-expanded={navOpen} onClick={() => setNavOpen(true)}>
+              <Menu {...ico} />
+            </button>
+          )}
+          <span className="bar-title">{title}</span>
+          <button className="icon quiet" aria-label="Jump to" onClick={() => setPalette(true)}>
+            <Search {...ico} />
+          </button>
+        </header>
+        {navOpen && <div className="nav-scrim" onClick={() => setNavOpen(false)} />}
         <nav className="types">
+          <button className="icon quiet nav-close" aria-label="Close menu" onClick={() => setNavOpen(false)}>
+            <X {...ico} />
+          </button>
           <BrandMark brand={brand} />
           <button className="jump" onClick={() => setPalette(true)}>
             <Search {...ico} />
