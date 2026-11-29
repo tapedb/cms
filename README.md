@@ -340,6 +340,7 @@ npm run build
 python3 scripts/studio-walkthrough.py        # with npm run dev: editors, a reader, the newsroom brand and extension
 python3 scripts/studio-auth-walkthrough.py   # with npm run dev:auth: built-in sign-in, workspaces, roles, People
 python3 scripts/studio-coedit-walkthrough.py # with npm run dev: two browsers typing into one field
+python3 scripts/studio-narrow-walkthrough.py # with npm run dev: the studio on a 390 px phone, and nothing of it at 1440 px
 ```
 
 `example/` is a complete app that lists `@tapedb/cms` as an extension (linked from this checkout): its schema, Worker, `tapedb.cms.tsx` and migrations are what the tests run against. `example-auth/` serves the same content types with TapeDB's built-in auth on port 8794. `example-site/` is a site with both studios at `/studio` and `/newsroom` over a service binding to `example/` (`npm run dev`, then `npm run dev:site` in a second terminal).
