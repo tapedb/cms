@@ -29,6 +29,7 @@ import { loadExtension, type StudioExtension } from "./extend.tsx";
 import { SharePage } from "./share.tsx";
 import { Listbox } from "./controls.tsx";
 import { roleName } from "./shared.tsx";
+import { claimCache } from "./claims.ts";
 
 type SignIn = "auto" | "tapedb" | "development" | { tokenPath: string };
 
@@ -136,10 +137,12 @@ function Boot({ config, extension }: { config: Config; extension: StudioExtensio
     if (typeof mode === "object") {
       const workspace = new URL(location.href).searchParams.get("workspace") ?? localStorage.getItem("cms:workspace") ?? "";
       const ask = async () => json(`${mode.tokenPath}?workspace=${encodeURIComponent(workspace)}`);
+      const claims = claimCache(ask);
       ask()
         .then((body) => {
           if (body.workspace) setWorkspaceInUrl(body.workspace);
-          setSession({ sub: body.sub, name: body.name ?? body.sub, role: body.role, workspace: body.workspace ?? workspace, getToken: async () => (await ask()).token });
+          claims.keep(body);
+          setSession({ sub: body.sub, name: body.name ?? body.sub, role: body.role, workspace: body.workspace ?? workspace, getToken: claims.token });
         })
         .catch((e) => setStep({ kind: "failed", message: `Sign-in failed: ${e.message}` }));
     }
@@ -161,19 +164,15 @@ function Boot({ config, extension }: { config: Config; extension: StudioExtensio
     }
     localStorage.setItem("cms:workspace", pick.id);
     setWorkspaceInUrl(pick.id);
+    const claims = claimCache(() => json("/_tapedb/claim", { workspaceId: pick.id }));
     const first = await json("/_tapedb/claim", { workspaceId: pick.id });
-    let cached = { token: first.token as string, until: Date.now() + (first.expiresIn ?? 300) * 1000 - 30_000 };
+    claims.keep(first);
     setSession({
       sub: me.id,
       name: me.name,
       role: first.roleLevel ?? pick.role,
       workspace: pick.id,
-      getToken: async () => {
-        if (cached.until > Date.now()) return cached.token;
-        const next = await json("/_tapedb/claim", { workspaceId: pick.id });
-        cached = { token: next.token, until: Date.now() + (next.expiresIn ?? 300) * 1000 - 30_000 };
-        return cached.token;
-      },
+      getToken: claims.token,
       signOut: async () => {
         await json("/api/auth/sign-out", {}).catch(() => {});
         location.assign(`/auth?returnTo=${encodeURIComponent(location.pathname)}`);
@@ -188,7 +187,7 @@ function Boot({ config, extension }: { config: Config; extension: StudioExtensio
       name: s.sub,
       role: s.role,
       workspace,
-      getToken: async () => (await json("/_tapedb/claim", { workspaceId: workspace, sub: s.sub, role: s.role })).token,
+      getToken: claimCache(() => json("/_tapedb/claim", { workspaceId: workspace, sub: s.sub, role: s.role })).token,
       signOutLabel: "Switch",
       signOut: () => {
         localStorage.removeItem("cms:dev-session");
