@@ -169,7 +169,7 @@ The CMS serves the editing studio from the same Worker, at `/cms?workspace=<id>`
 - **Jump to** (`⌘K`): any document, type or action by name.
 - **Releases**: documents grouped to publish together, now or at a set time; "Add to release" on any document, "Schedule" in the review sheet.
 - **Preview links**: a signed link (72 hours) to a draft, for someone without an account; it opens a read-only page in the studio's brand.
-- **People** (with TapeDB sign-in): members and roles; owners add and change them.
+- **People** (with TapeDB sign-in): members, their roles and pending invites. An owner invites someone by email or with a link anyone can use once, picks the role and how long it works (1, 7 or 30 days), and can withdraw it until it is used. The invite is emailed when the app has an email sender; the link opens the studio, signs the person in and puts them in the workspace with that role. An invite for an address works only for that address, once it is verified.
 - **Co-editing**: collaborative fields merge as people type, and the toolbar says who is editing with you.
 
 Every control is the studio's own (listboxes, calendars, steppers, tooltips, scrollbars), so it looks and behaves the same in every browser and theme, with full keyboard use. What each person can do follows the role rules above. Light and dark follow the system setting.
@@ -338,7 +338,7 @@ npm test              # builds, then the example app under tapedb dev
 npm run test:deployed # deploys the example to a temporary Worker, runs the tests, deletes it
 npm run build
 python3 scripts/studio-walkthrough.py        # with npm run dev: editors, a reader, the newsroom brand and extension
-python3 scripts/studio-auth-walkthrough.py   # with npm run dev:auth: built-in sign-in, workspaces, roles, People
+python3 scripts/studio-auth-walkthrough.py   # with npm run dev:auth: built-in sign-in, workspaces, roles, invites, People
 python3 scripts/studio-coedit-walkthrough.py # with npm run dev: two browsers typing into one field
 python3 scripts/studio-narrow-walkthrough.py # with npm run dev: the studio on a 390 px phone, and nothing of it at 1440 px
 ```
