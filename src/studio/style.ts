@@ -244,6 +244,7 @@ button .state { color: inherit; font-size: inherit; }
 .signin p { margin: -8px 0 8px; color: var(--text-3); font-size: 13px; }
 .signin label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; font-weight: 500; color: var(--text-2); }
 .signin button { height: 36px; }
+.signin .sign-out { align-self: center; }
 
 /* Pages: home and media. */
 .home, .media { overflow: auto; padding: 40px 48px 96px; }
@@ -379,9 +380,21 @@ button.danger:hover:not(:disabled) { background: var(--danger); filter: brightne
 
 .people { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; max-width: 1120px; align-items: start; }
 .people .rows select { width: auto; height: 32px; }
-.row-sub.mono, .user-id { font: 12px/16px var(--mono); }
+.row-sub.mono { font: 12px/16px var(--mono); }
 .add-member { display: flex; flex-direction: column; gap: 12px; }
 .add-member label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.people-lists { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.add-member input[aria-invalid="true"] { border-color: var(--danger); }
+.field-error { margin: 0; font-size: 13px; color: var(--danger); }
+.empty-note { margin: 0; font-size: 13px; color: var(--text-3); }
+.invite-mark { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; border: 1px solid var(--line); color: var(--text-3); }
+.invite-made { margin: 0 12px 12px; flex-direction: column; align-items: stretch; gap: 10px; }
+.invite-made-head { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.invite-made-head p { margin: 0; }
+.invite-made-head button { flex: none; margin: -4px -8px 0 0; }
+.invite-link { display: flex; gap: 6px; }
+.invite-link input { flex: 1; min-width: 0; height: 32px; font: 12px/16px var(--mono); }
+.invite-link button { flex: none; height: 32px; }
 
 /* The studio's own controls: listbox, popovers, calendar, number stepper, tooltips, scrollbars. */
 .label-like { display: flex; flex-direction: column; gap: 8px; font-size: 13px; font-weight: 500; color: var(--text-2); }

@@ -63,6 +63,16 @@ function revive(types: any): ContentTypes {
   return types;
 }
 
+/** The invite token in the address, removed from it at once so it is not kept in history or shared on. */
+function takeInviteFromUrl(): string | null {
+  const url = new URL(location.href);
+  const token = url.searchParams.get("invite");
+  if (token === null) return null;
+  url.searchParams.delete("invite");
+  history.replaceState(history.state, "", url);
+  return token;
+}
+
 function setWorkspaceInUrl(id: string) {
   const url = new URL(location.href);
   if (url.searchParams.get("workspace") !== id) {
@@ -112,7 +122,7 @@ type Step =
   | { kind: "loading" }
   | { kind: "failed"; message: string }
   | { kind: "dev" }
-  | { kind: "pick"; me: { id: string; name: string }; workspaces: { id: string; role: number }[] };
+  | { kind: "pick"; me: { id: string; name: string }; workspaces: { id: string; role: number }[]; notice?: string; signInAgain: string };
 
 function Boot({ config, extension }: { config: Config; extension: StudioExtension }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -155,11 +165,28 @@ function Boot({ config, extension }: { config: Config; extension: StudioExtensio
       return;
     }
     const me = { id: auth.user.id as string, name: (auth.user.name || auth.user.email || auth.user.id) as string };
+    // Opened from an invite link: accept it, then open the workspace it is for.
+    let notice: string | undefined;
+    // Where signing out leads: back to sign-in, then here again.
+    let signInAgain = location.pathname;
+    const invite = takeInviteFromUrl();
+    if (invite) {
+      try {
+        const joined = (await json("/_tapedb/auth/invites/accept", { token: invite })) as { workspace: string };
+        chosen = joined.workspace;
+      } catch (e: any) {
+        if (e?.status === 403) {
+          notice = `This invite is for another email address. You're signed in as ${auth.user.email ?? me.name}. Sign out, then sign in with the address the invite was sent to.`;
+          // The invite still works: it comes along, so the right address accepts it on its way back.
+          signInAgain = `${location.pathname}?invite=${encodeURIComponent(invite)}`;
+        } else notice = "This invite has expired, was used, or was withdrawn. Ask the person who invited you for a new one.";
+      }
+    }
     const { workspaces } = (await json("/_tapedb/workspaces")) as { workspaces: { id: string; role: number }[] };
     const wanted = chosen ?? new URL(location.href).searchParams.get("workspace") ?? localStorage.getItem("cms:workspace");
     const pick = workspaces.find((w) => w.id === wanted) ?? (workspaces.length === 1 ? workspaces[0] : undefined);
-    if (!pick) {
-      setStep({ kind: "pick", me, workspaces });
+    if (!pick || notice) {
+      setStep({ kind: "pick", me, workspaces, notice, signInAgain });
       return;
     }
     localStorage.setItem("cms:workspace", pick.id);
@@ -214,6 +241,11 @@ function Boot({ config, extension }: { config: Config; extension: StudioExtensio
         brand={config.brand}
         me={step.me}
         workspaces={step.workspaces}
+        notice={step.notice}
+        onSignOut={async () => {
+          await json("/api/auth/sign-out", {}).catch(() => {});
+          location.assign(`/auth?returnTo=${encodeURIComponent(step.signInAgain)}`);
+        }}
         onPick={(id) => {
           setStep({ kind: "loading" });
           tapedbSignIn(id).catch((e) => setStep({ kind: "failed", message: String(e?.message ?? e) }));
@@ -240,7 +272,7 @@ function Connected({ config, session, extension }: { config: Config; session: Se
   return <Studio db={db} cms={cms} types={config.types} sub={session.sub} name={session.name} role={session.role} brand={config.brand} extension={extension} workspace={session.workspace} claim={session.getToken} base={config.base} signInMode={typeof config.signIn === "string" ? config.signIn : "token"} onSignOut={session.signOut} signOutLabel={session.signOutLabel} />;
 }
 
-function WorkspacePicker({ brand, me, workspaces, onPick }: { brand: BrandClient; me: { id: string; name: string }; workspaces: { id: string; role: number }[]; onPick: (id: string) => void }) {
+function WorkspacePicker({ brand, me, workspaces, notice, onPick, onSignOut }: { brand: BrandClient; me: { id: string; name: string }; workspaces: { id: string; role: number }[]; notice?: string; onPick: (id: string) => void; onSignOut: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   return (
@@ -248,10 +280,12 @@ function WorkspacePicker({ brand, me, workspaces, onPick }: { brand: BrandClient
       <BrandMark brand={brand} />
       <h1>{workspaces.length ? "Choose a workspace" : "Create a workspace"}</h1>
       <p>
-        Signed in as {me.name}. {workspaces.length ? "You are a member of these:" : "You are not a member of a workspace yet. Create one, or ask an owner to add you with your user id:"}
+        Signed in as {me.name}. {workspaces.length ? "You are a member of these:" : "You aren't in a workspace yet. Open the invite link you were sent, or start a workspace of your own."}
       </p>
-      {!workspaces.length && (
-        <input className="user-id" readOnly value={me.id} aria-label="Your user id" onFocus={(e) => e.target.select()} />
+      {notice && (
+        <div className="notice error" role="alert">
+          {notice}
+        </div>
       )}
       {workspaces.length > 0 && (
         <ul className="workspaces">
@@ -281,6 +315,9 @@ function WorkspacePicker({ brand, me, workspaces, onPick }: { brand: BrandClient
         }}
       >
         New workspace
+      </button>
+      <button type="button" className="quiet sign-out" onClick={onSignOut}>
+        Sign out
       </button>
     </div>
   );

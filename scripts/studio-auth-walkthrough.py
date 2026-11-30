@@ -1,8 +1,10 @@
 """Signs in to the studio through TapeDB's built-in auth (example-auth, port
 8794: `npm run dev:auth`). A signed-out visit goes to /auth and back; a magic
 link from the local inbox signs in; a first-time user creates a workspace and
-lands in the studio as its owner, under their own name; a second person added
-as a contributor sees the workspace with that role. Exits non-zero when a step
+lands in the studio as its owner, under their own name; she invites a second
+person by email as a contributor, someone signed in with another address is
+refused that invite, and the invitee opens the emailed link and lands in the
+workspace with that role. Exits non-zero when a step
 fails.
 
     python3 scripts/studio-auth-walkthrough.py
@@ -33,7 +35,7 @@ def magic_link(page, email):
     deadline = time.time() + 15
     while time.time() < deadline:
         mails = page.request.get(f"{BASE}/_tapedb/dev/emails").json()["emails"]
-        mine = [m for m in mails if email in json.dumps(m)]
+        mine = [m for m in mails if m.get("to") == email and "invited" not in m.get("subject", "")]
         if mine:
             link = re.search(r"https?://[^\s\"]+", json.dumps(mine[-1]).replace("\\u0026", "&").replace("\\/", "/")).group(0)
             page.goto(link)
@@ -75,29 +77,79 @@ with sync_playwright() as p:
     checks["editedBy"] = ada.inner_text(".doc-meta .edited")
     ada.screenshot(path=f"{out}/a3-studio-signed-in.png")
 
-    # Bea signs in; Ada adds her as a contributor; Bea opens the same workspace.
+    # Ada invites Bea by email, as a contributor, from the People page.
+    def inbox_link(page, email):
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            mails = [m for m in page.request.get(f"{BASE}/_tapedb/dev/emails").json()["emails"] if m["to"] == email and "invited" in m["subject"]]
+            if mails:
+                return re.search(r"https?://\S+", mails[-1]["text"]).group(0)
+            time.sleep(0.5)
+        raise AssertionError(f"no invite email for {email}")
+
+    bea_email = f"bea-{tag}@example.com"
+    ada.click("nav .type:has-text('People')")
+    ada.wait_for_selector(".people .panel:has-text('Invite someone')")
+    ada.fill(".add-member input", bea_email)
+    ada.click(".add-member .listbox-trigger >> nth=0")
+    ada.click(".popover li:has-text('Contributor')")
+    ada.click(".add-member button[type=submit]")
+    ada.wait_for_selector(".invite-made")
+    checks["inviteNotice"] = ada.inner_text(".invite-made")
+    link = ada.input_value(".invite-made input")
+    checks["pending"] = ada.inner_text(".people .panel:has-text('Pending invites')")
+    ada.screenshot(path=f"{out}/a5-invite.png")
+    checks["emailedLink"] = inbox_link(ada, bea_email) == link
+
+    # Cy, signed in with another address, opens Bea's link: refused, with the reason.
+    cy = ctx().new_page()
+    watch(cy, "cy")
+    cy.goto(link)
+    cy.wait_for_url(re.compile(r"/auth"), timeout=15000)
+    magic_link(cy, f"cy-{tag}@example.com")
+    cy.wait_for_selector(".signin .notice.error", timeout=20000)
+    checks["cyRefused"] = cy.inner_text(".signin .notice.error")
+    checks["cyUrl"] = cy.url
+    cy.screenshot(path=f"{out}/a6-invite-other-address.png")
+    # Signing out keeps the invite on the way back, for the address it was sent to.
+    cy.click(".signin button.sign-out")
+    cy.wait_for_url(re.compile(r"/auth\?returnTo="), timeout=15000)
+    checks["cySignOut"] = urllib.parse.unquote(cy.url)
+    checks["cySession"] = cy.request.get(f"{BASE}/api/auth/get-session").json()
+
+    # Bea opens the link from her inbox, signs in, and is in the workspace as a contributor.
     bea = ctx().new_page()
     watch(bea, "bea")
-    bea.goto(f"{STUDIO}?workspace={checks['workspace']}")
+    bea.goto(link)
     bea.wait_for_url(re.compile(r"/auth"), timeout=15000)
-    magic_link(bea, f"bea-{tag}@example.com")
-    bea.wait_for_url(re.compile(re.escape(PATH)), timeout=15000)
-    bea.wait_for_selector(".signin h1:has-text('Create a workspace')", timeout=15000)
-    bea_id = bea.request.get(f"{BASE}/api/auth/get-session").json()["user"]["id"]
-    added = ada.request.post(f"{BASE}/_tapedb/auth/members?workspaceId={checks['workspace']}", data={"userId": bea_id, "role": 2})
-    checks["added"] = added.status
-    bea.goto(f"{STUDIO}?workspace={checks['workspace']}")
+    magic_link(bea, bea_email)
     bea.wait_for_selector(".home .tally-card", timeout=20000)
     checks["beaRole"] = bea.inner_text(".who-role")
+    checks["beaUrl"] = bea.url
     checks["beaPeopleNav"] = bea.locator("nav .type:has-text('People')").count()
+
+    # The invite is used: no longer pending, and the link does nothing a second time.
+    ada.reload()
+    ada.wait_for_selector("nav .type:has-text('People')", timeout=20000)
+    ada.click("nav .type:has-text('People')")
+    ada.wait_for_selector(f".people li:has-text('{bea_email}')")
+    checks["pendingAfter"] = ada.inner_text(".people .panel:has-text('Pending invites')")
+    checks["reuse"] = bea.request.post(f"{BASE}/_tapedb/auth/invites/accept", data={"token": urllib.parse.parse_qs(urllib.parse.urlparse(link).query)["invite"][0]}).status
+
+    # A link-only invite can be withdrawn.
+    ada.click(".add-member button[type=submit]")
+    ada.wait_for_selector(".invite-made:has-text('Send this link')")
+    ada.click(".people .panel:has-text('Pending invites') li:has-text('Anyone with the link') button:has-text('Withdraw')")
+    ada.wait_for_selector(".notice.ok:has-text('withdrawn')")
+    checks["pendingWithdrawn"] = ada.inner_text(".people .panel:has-text('Pending invites')")
+    checks["madeAfterWithdraw"] = ada.locator(".invite-made").count()
 
     # Ada, the owner, makes Bea an editor on the People page.
     ada.click("nav .type:has-text('People')")
-    ada.wait_for_selector(f".people li:has-text('bea-{tag}')")
-    ada.click(f".people li:has-text('bea-{tag}') .listbox-trigger")
+    ada.click(f".people li:has-text('{bea_email}') .listbox-trigger")
     ada.click(".popover li:has-text('Editor')")
     ada.wait_for_selector(".notice.ok:has-text('is now Editor')")
-    ada.screenshot(path=f"{out}/a5-people.png")
+    ada.screenshot(path=f"{out}/a7-people.png")
     bea.reload()
     bea.wait_for_selector(".home .tally-card", timeout=20000)
     checks["beaPromoted"] = bea.inner_text(".who-role")
@@ -117,11 +169,26 @@ assert "/auth?returnTo=" + urllib.parse.quote(PATH, safe="") in checks["redirect
 assert checks["role"] == "Owner", checks["role"]
 assert checks["who"].startswith("ada-"), checks["who"]
 assert checks["editedBy"].startswith("Edited by ada-"), checks["editedBy"]
-assert checks["added"] == 200, checks["added"]
+assert checks["inviteNotice"].startswith(f"Emailed to bea-{tag}@example.com"), checks["inviteNotice"]
+assert f"bea-{tag}@example.com" in checks["pending"] and "Contributor" in checks["pending"], checks["pending"]
+assert checks["emailedLink"], "the emailed link is not the link shown"
+assert "another email address" in checks["cyRefused"], checks["cyRefused"]
+assert "invite=" not in checks["cyUrl"], checks["cyUrl"]
+token = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)["invite"][0]
+assert checks["cySignOut"].endswith(f"/auth?returnTo={PATH}?invite={token}"), checks["cySignOut"]
+assert checks["cySession"] is None, checks["cySession"]
 assert checks["beaRole"] == "Contributor", checks["beaRole"]
+assert "invite=" not in checks["beaUrl"] and "workspace=" in checks["beaUrl"], checks["beaUrl"]
+assert "No pending invites" in checks["pendingAfter"], checks["pendingAfter"]
+assert checks["reuse"] == 410, checks["reuse"]
+assert "No pending invites" in checks["pendingWithdrawn"], checks["pendingWithdrawn"]
+assert checks["madeAfterWithdraw"] == 0, "the withdrawn link is still on screen"
 assert checks["beaPeopleNav"] == 0
 assert checks["beaPromoted"] == "Editor", checks["beaPromoted"]
 assert checks["beaSees"].split("\n")[-1].startswith("ada-"), checks["beaSees"]
 assert checks["signedOut"] is None
-assert not [l for l in logs if l[1] in ("pageerror", "error")], logs
+# The browser logs the refused accept for Cy's other address; that refusal is the point.
+expected = ("cy", "error", "Failed to load resource: the server responded with a status of 403 (Forbidden)")
+assert logs.count(expected) == 1, logs
+assert not [l for l in logs if l[1] in ("pageerror", "error") and tuple(l) != expected], logs
 print("studio auth walkthrough: ok")

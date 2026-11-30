@@ -1,6 +1,6 @@
 {
   "name": "@tapedb/cms",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Content types in code, drafts, releases, revisions and a delivery path, on TapeDB and Cloudflare.",
   "homepage": "https://tapedb.dev/docs/cms/",
   "keywords": [
@@ -83,7 +83,7 @@
     "pretest:deployed": "node scripts/link-examples.mjs && npm run build && cd example && npx --no-install tapedb-cli build"
   },
   "peerDependencies": {
-    "@tapedb/tapedb": "^0.5.0",
+    "@tapedb/tapedb": "^0.6.2",
     "esbuild": ">=0.25",
     "react": "^19"
   },
@@ -93,8 +93,8 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@fontsource-variable/newsreader": "^5.3.0",
     "@fontsource-variable/space-grotesk": "^5.3.0",
-    "@tapedb/cli": "0.5.0",
-    "@tapedb/tapedb": "0.5.0",
+    "@tapedb/cli": "0.6.2",
+    "@tapedb/tapedb": "0.6.2",
     "@tiptap/extension-collaboration": "^3.35.0",
     "@tiptap/pm": "^3.35.0",
     "@tiptap/react": "^3.35.0",
